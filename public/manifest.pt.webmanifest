@@ -1,0 +1,26 @@
+{
+  "name": "Canos",
+  "short_name": "Canos",
+  "description": "Ligue os canos de cada cor e preencha o tabuleiro inteiro: sem anúncios, funciona offline",
+  "lang": "pt",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16203a",
+  "theme_color": "#16203a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

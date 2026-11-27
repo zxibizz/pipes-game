@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#16203a">
+<meta name="description" content="Connect the pipes of each colour and fill the whole board: no ads, works offline">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pipes">
+<title>Pipes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script>if (navigator.standalone === true) document.documentElement.classList.add('pwa');   // before the first paint: see kit/shell.js</script>
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="kit/ui.css">
+<style>
+  /* the colours follow the look (view.js sets --bg and body.light) */
+  :root { --bg: #16203a; --soft: rgba(255, 255, 255, .7); }
+  body.light { color: #24314d; --soft: rgba(36, 49, 77, .65); }
+  body.light .screen:not(.tint), body.light .ver { color: #24314d; }
+
+  /* home: the title in pipe letters, the path's level on the big button, the puzzle of the day under it */
+  #home { justify-content: flex-start; }
+  #home h1 { margin: 6vh 0 0; font-size: clamp(44px, 16vw, 104px); font-weight: 900; letter-spacing: -.02em; line-height: 1;
+    text-align: center; }
+  #home h1 span { display: inline-block; }
+  #art { flex: 1 1 auto; align-self: stretch; min-height: 100px; }
+  .go { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .go .cta { width: 116px; height: 116px; font-size: 64px; }
+  #homeLevel { font-size: 20px; font-weight: 800; color: inherit; }
+  #btnDaily { margin: 22px 0 5vh; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px;
+    border-radius: 26px; background: var(--glass); color: var(--ink); font-weight: 800; font-size: 18px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .18); max-width: 100%; }
+  #btnDaily svg { font-size: 24px; flex: none; }
+  #btnDaily .when { font-weight: 600; opacity: .7; white-space: nowrap; }
+  #btnDaily .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #btnDaily .ok { color: #22a35a; }
+  #btnDaily:active { transform: scale(.96); }
+
+  /* in the game: home and the level on top, the progress under them, the tools at the bottom */
+  #hud { flex-wrap: wrap; justify-content: space-between; }
+  #title { flex: 1; text-align: center; font-weight: 800; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stats { flex-basis: 100%; display: flex; justify-content: center; gap: 18px; font-size: 15px; font-weight: 700; color: var(--soft);
+    margin-top: 2px; pointer-events: none; }
+  #stats span { display: inline-flex; align-items: center; gap: 5px; }
+  #stats svg { font-size: 17px; }
+  #tools { position: fixed; left: 0; right: 0; bottom: calc(var(--bottom) + 14px); display: flex; justify-content: center; gap: 26px; pointer-events: none; }
+  #tools .ib { width: 54px; height: 54px; font-size: 28px; pointer-events: auto; }
+  :root.tall #tools { position: absolute; }
+  body.light .ib:not(.solid) { background: rgba(36, 49, 77, .1); }
+
+  /* the win: a card over the board */
+  #win .big { font-size: 64px; color: #22a35a; }
+  #win .big svg { filter: drop-shadow(0 4px 10px rgba(34, 163, 90, .35)); }
+  #winTitle { font-size: 22px; font-weight: 800; text-align: center; }
+  #winWhat { font-size: 16px; font-weight: 600; opacity: .7; margin-top: -8px; text-align: center; }
+  #wait { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  #wait i { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--soft); border-top-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* a phone on its side: the tools stand in a column on the right */
+  @media (orientation: landscape) and (max-height: 540px) {
+    #hud { flex-direction: column; flex-wrap: nowrap; justify-content: space-between; right: auto; bottom: 0; width: 88px;
+      padding: calc(var(--top) + 8px) 0 calc(var(--bottom) + 10px) calc(var(--left) + 10px); box-sizing: border-box; }
+    #title { flex: 0 0 auto; font-size: 15px; white-space: normal; line-height: 1.2; width: 100%; }
+    #stats { flex: 0 0 auto; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; font-size: 14px; }
+    :root.tall #hud { bottom: auto; height: var(--app-h); }
+    #tools { left: auto; top: 0; bottom: 0; right: calc(var(--right) + 12px); flex-direction: column; justify-content: center; gap: 16px; }
+    #home h1 { margin-top: 0; font-size: clamp(32px, 12vh, 64px); }
+    #art { min-height: 60px; }
+    .go .cta { width: 92px; height: 92px; font-size: 52px; }
+    #btnDaily { margin: 10px 0 0; }
+  }
+</style>
+</head>
+<body>
+<div class="hud" id="hud" hidden>
+  <button class="ib" id="btnHome" data-t-aria="kit.home"><svg><use href="#i-back"/></svg></button>
+  <span id="title"></span>
+  <button class="ib" id="btnGameSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
+  <div id="stats">
+    <span id="statJoined" role="img"><svg><use href="#i-pipe"/></svg><b class="num" id="joinedN">0/0</b></span>
+    <span id="statFilled" role="img"><svg><use href="#i-grid"/></svg><b class="num" id="filledN">0%</b></span>
+  </div>
+</div>
+<div id="tools" hidden>
+  <button class="ib solid" id="btnUndo" data-t-aria="a11y.undo"><svg><use href="#i-undo"/></svg></button>
+  <button class="ib solid" id="btnClear" data-t-aria="kit.startOver"><svg><use href="#i-again"/></svg></button>
+  <button class="ib solid" id="btnHint" data-t-aria="a11y.hint"><svg><use href="#i-bulb"/></svg></button>
+</div>
+<div id="wait" hidden><i></i></div>
+
+<main id="home" class="screen" hidden>
+  <div class="bar">
+    <span></span>
+    <span class="tools">
+      <button class="ib solid upd" id="btnUpdate" data-t-aria="kit.update" hidden><svg><use href="#i-update"/></svg></button>
+      <button class="ib solid" id="btnLang" data-t-aria="lang.title"><svg><use href="#i-globe"/></svg></button>
+      <button class="ib solid" id="btnSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
+    </span>
+  </div>
+  <h1 id="homeTitle" data-t="app.name">Pipes</h1>
+  <div id="art"></div>
+  <div class="go">
+    <button class="cta" id="btnPlay" data-t-aria="kit.play"><svg><use href="#i-play"/></svg></button>
+    <span id="homeLevel" class="num"></span>
+  </div>
+  <button id="btnDaily"><svg><use href="#i-calendar"/></svg><span class="lbl" data-t="daily"></span><span class="when" id="dailyWhen"></span><svg class="ok" id="dailyOk" hidden><use href="#i-check"/></svg></button>
+</main>
+
+<section id="win" class="screen tint" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <div class="big"><svg><use href="#i-check"/></svg></div>
+    <div id="winTitle" data-t="solved"></div>
+    <div id="winWhat" class="num"></div>
+    <div class="acts">
+      <button class="ob" id="btnWinHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
+      <button class="cta" id="btnNext" data-t-aria="a11y.next"><svg><use href="#i-right"/></svg></button>
+      <span style="width:56px"></span>
+    </div>
+  </div>
+</section>
+<script type="module" src="client.js"></script>
+</body>
+</html>

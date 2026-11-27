@@ -1,0 +1,26 @@
+{
+  "name": "파이프",
+  "short_name": "파이프",
+  "description": "같은 색 파이프를 연결하고 판 전체를 채우세요: 광고 없음, 오프라인 지원",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16203a",
+  "theme_color": "#16203a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "パイプ",
+  "short_name": "パイプ",
+  "description": "同じ色のパイプをつないで盤面をすべて埋めよう：広告なし、オフラインで遊べる",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16203a",
+  "theme_color": "#16203a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
