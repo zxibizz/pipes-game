@@ -16,4 +16,6 @@ import tr from './lang/tr.js';
 import zh from './lang/zh.js';
 
 export const GAME_LANGS = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };
-initI18n({ app: 'pipes', langs: GAME_LANGS });
+// inside the hub (all the games on one address, each under its path) the language is the hub's (`hub.lang`), one for every game
+const IN_HUB = typeof location !== 'undefined' && new URL('..', location.href).pathname !== new URL('.', location.href).pathname;
+initI18n({ app: IN_HUB ? 'hub' : 'pipes', langs: GAME_LANGS });
