@@ -2,6 +2,7 @@
 export default {
   "app.name": "Tuberías",
   "app.desc": "Conecta las tuberías de cada color y llena todo el tablero: sin anuncios, funciona sin conexión",
+  "hub": "Todos los juegos",
   "level": (n) => `Nivel ${n}`,
   "daily": "Reto del día",
   "solved": "¡Resuelto!",

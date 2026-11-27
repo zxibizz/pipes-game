@@ -2,6 +2,7 @@
 export default {
   "app.name": "Buizen",
   "app.desc": "Verbind de buizen van elke kleur en vul het hele bord: zonder reclame, werkt offline",
+  "hub": "Alle spellen",
   "level": (n) => `Level ${n}`,
   "daily": "Puzzel van de dag",
   "solved": "Opgelost!",

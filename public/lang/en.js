@@ -3,6 +3,7 @@
 export default {
   "app.name": "Pipes",
   "app.desc": "Connect the pipes of each colour and fill the whole board: no ads, works offline",
+  "hub": "All games",
   "level": (n) => `Level ${n}`,
   "daily": "Puzzle of the day",
   "solved": "Solved!",

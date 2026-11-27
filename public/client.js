@@ -302,6 +302,8 @@ const sets = settingsSheet(settings, {
   rows: [switchRow('signs', t('a11y.symbols'), () => settings.signs, (on2) => { settings.signs = on2; v.signs = on2; v.dirty = true; saveSettings(); })],
 });
 on('btnLang', () => langs.open());
+// opened inside the hub (all the family's games on one address, the game under its own path): a button back to it
+$('btnHub').hidden = new URL('..', location.href).pathname === new URL('.', location.href).pathname;
 on('btnSet', () => sets.open());
 on('btnGameSet', () => sets.open());
 document.addEventListener('visibilitychange', () => {

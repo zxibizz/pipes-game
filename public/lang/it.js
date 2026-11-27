@@ -2,6 +2,7 @@
 export default {
   "app.name": "Tubi",
   "app.desc": "Collega i tubi di ogni colore e riempi tutta la griglia: senza pubblicità, funziona offline",
+  "hub": "Tutti i giochi",
   "level": (n) => `Livello ${n}`,
   "daily": "Sfida del giorno",
   "solved": "Risolto!",

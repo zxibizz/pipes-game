@@ -2,6 +2,7 @@
 export default {
   "app.name": "Tuyaux",
   "app.desc": "Reliez les tuyaux de chaque couleur et remplissez tout le plateau : sans pub, fonctionne hors ligne",
+  "hub": "Tous les jeux",
   "level": (n) => `Niveau ${n}`,
   "daily": "Défi du jour",
   "solved": "Résolu !",

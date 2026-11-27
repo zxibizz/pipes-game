@@ -2,6 +2,7 @@
 export default {
   "app.name": "Rury",
   "app.desc": "Połącz rury każdego koloru i wypełnij całą planszę: bez reklam, działa offline",
+  "hub": "Wszystkie gry",
   "level": (n) => `Poziom ${n}`,
   "daily": "Zagadka dnia",
   "solved": "Rozwiązane!",

@@ -2,6 +2,7 @@
 export default {
   "app.name": "Canos",
   "app.desc": "Ligue os canos de cada cor e preencha o tabuleiro inteiro: sem anúncios, funciona offline",
+  "hub": "Todos os jogos",
   "level": (n) => `Nível ${n}`,
   "daily": "Desafio do dia",
   "solved": "Resolvido!",

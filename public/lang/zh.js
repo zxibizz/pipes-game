@@ -2,6 +2,7 @@
 export default {
   "app.name": "管道",
   "app.desc": "连接每种颜色的管道并填满整个棋盘：无广告，可离线游玩",
+  "hub": "全部游戏",
   "level": (n) => `第 ${n} 关`,
   "daily": "每日一题",
   "solved": "完成！",

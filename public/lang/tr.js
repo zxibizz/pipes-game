@@ -2,6 +2,7 @@
 export default {
   "app.name": "Borular",
   "app.desc": "Her rengin borularını birleştir ve tüm tahtayı doldur: reklamsız, çevrimdışı çalışır",
+  "hub": "Tüm oyunlar",
   "level": (n) => `Seviye ${n}`,
   "daily": "Günün bulmacası",
   "solved": "Çözüldü!",
