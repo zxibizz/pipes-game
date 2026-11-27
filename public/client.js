@@ -1,6 +1,7 @@
 // The page: screens, the finger, saving, the path of levels and the puzzle of the day. The rules are in core.js, the
 // levels in gen.js (made in gen-worker.js), the drawing in view.js, the sounds in sounds.js; the shell is game-kit's.
 import './lang.js';   // first: it puts the words into the page
+import { initNav, toHub, IN_HUB } from './hubnav.js';
 import { VERSION } from './version.js';
 import { t, lang } from './kit/i18n.js';
 import { initShell, makeCanvas, loop, view as screen } from './kit/shell.js';
@@ -303,7 +304,11 @@ const sets = settingsSheet(settings, {
 });
 on('btnLang', () => langs.open());
 // opened inside the hub (all the family's games on one address, the game under its own path): a button back to it
-$('btnHub').hidden = new URL('..', location.href).pathname === new URL('.', location.href).pathname;
+$('btnHub').hidden = !IN_HUB;
+$('btnHub').addEventListener('click', (e) => { e.preventDefault(); toHub(); });
+// the phone's "back": in a puzzle — the game's home screen (the puzzle is kept as it is; there is no pause here),
+// on the home screen — out to the hub (hubnav.js)
+initNav({ inside: () => mode !== 'home', back: () => goHome() });
 on('btnSet', () => sets.open());
 on('btnGameSet', () => sets.open());
 document.addEventListener('visibilitychange', () => {
