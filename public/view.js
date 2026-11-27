@@ -65,12 +65,13 @@ export function createView() {
   // Lay the board out in the area (CSS px of the page: { x, y, w, h }), on a canvas of W×H device px.
   v.layout = (level, area, W, H, dpr) => {
     Object.assign(v, { level, W, H, dpr });
+    v.layer = null; v.dirty = true;   // the still picture is made anew (with no board, just the page)
     if (!level) return;
-    const fit = (cols, rows) => Math.min(area.w / cols, area.h / rows);
+    const fit = (cols, rows) => Math.max(1, Math.min(area.w / cols, area.h / rows));
     const keep = fit(level.w, level.h), turn = fit(level.h, level.w);
     v.turned = turn > keep * 1.12;   // only when it is clearly bigger: a board that turns at every small change is worse
     v.cols = v.turned ? level.h : level.w; v.rows = v.turned ? level.w : level.h;
-    const s = Math.floor(Math.min(fit(v.cols, v.rows), 84) * dpr);
+    const s = Math.max(1, Math.floor(Math.min(fit(v.cols, v.rows), 84) * dpr));
     v.s = s;
     v.x0 = Math.round((area.x + area.w / 2) * dpr - (s * v.cols) / 2);
     v.y0 = Math.round((area.y + area.h / 2) * dpr - (s * v.rows) / 2);

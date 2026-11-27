@@ -35,21 +35,34 @@ initAudio(settings);
 const made = new Map(), pending = new Map();
 let worker = null;
 const makeHere = (id) => (id[0] === 'D' ? makeDaily(id.slice(1)) : makeLevel(Number(id.slice(1))));
-function settle(id, level) { made.set(id, level); const p = pending.get(id); pending.delete(id); if (p) p.ok(level); }
+// a level that can't be made (the generator gave up) rejects: the game goes back home instead of waiting forever
+function settle(id, level, error = null) {
+  const p = pending.get(id);
+  pending.delete(id);
+  if (level) made.set(id, level);
+  if (p) { if (level) p.ok(level); else p.no(new Error(error || 'no level')); }
+}
+const makeSafe = (id) => { try { return [makeHere(id), null]; } catch (e) { return [null, String(e)]; } };
 try {
   worker = new Worker('gen-worker.js', { type: 'module' });
-  worker.onmessage = (e) => { const { id, level, ms } = e.data; if (perf) perf.event(`gen ${id} ${ms | 0}ms`); settle(id, level || makeHere(id)); };
+  worker.onmessage = (e) => { const { id, level, ms, error } = e.data; if (perf) perf.event(`gen ${id} ${ms | 0}ms`); settle(id, level, error); };
   worker.onerror = () => {   // an old browser without module workers: make them here
     worker = null;
-    for (const id of [...pending.keys()]) settle(id, makeHere(id));
+    for (const id of [...pending.keys()]) settle(id, ...makeSafe(id));
   };
 } catch { worker = null; }
 function getLevel(id) {
   if (made.has(id)) return Promise.resolve(made.get(id));
   if (pending.has(id)) return pending.get(id).p;
-  if (!worker) { const l = makeHere(id); made.set(id, l); return Promise.resolve(l); }
-  let ok; const p = new Promise((r) => { ok = r; });
-  pending.set(id, { p, ok });
+  if (!worker) {
+    const [l, err] = makeSafe(id);
+    if (!l) return Promise.reject(new Error(err));
+    made.set(id, l);
+    return Promise.resolve(l);
+  }
+  let ok, no; const p = new Promise((a, b) => { ok = a; no = b; });
+  p.catch(() => {});   // a prefetch nobody waits for must not report an unhandled rejection
+  pending.set(id, { p, ok, no });
   worker.postMessage({ id });
   return p;
 }
@@ -80,11 +93,17 @@ function storedState(kind, id) {
   return s && s.id === id && s.gen === GEN_VERSION ? s.state : null;
 }
 
+// Every start and every way home takes a new ticket: a level that arrives after the player went elsewhere is dropped.
+let ticket = 0;
 async function start(kind, n) {
-  const key = kind === 'day' ? dayKey() : null, id = kind === 'day' ? `D${key}` : `L${n}`;
-  const wait = setTimeout(() => { $('wait').hidden = false; }, 150);
-  const level = await getLevel(id);
-  clearTimeout(wait); $('wait').hidden = true;
+  const key = kind === 'day' ? dayKey() : null, id = kind === 'day' ? `D${key}` : `L${n}`, mine = ++ticket;
+  const wait = setTimeout(() => { if (mine === ticket) $('wait').hidden = false; }, 150);
+  let level;
+  try { level = await getLevel(id); } catch (e) { console.error(e); level = null; }
+  clearTimeout(wait);
+  if (mine !== ticket) return;
+  $('wait').hidden = true;
+  if (!level) { goHome(); return; }
   game = { id, kind, n, key, level, board: new Board(level, storedState(kind, id)) };
   mode = 'play';
   v.clearFx();
@@ -126,6 +145,7 @@ function won(again = false) {
 }
 
 function goHome() {
+  ticket++; $('wait').hidden = true;
   if (game && mode === 'play') { endStroke(); storeGame(); }
   mode = 'home'; game = null; ptr = null; v.finger = null;
   $('hud').hidden = true; $('tools').hidden = true; $('win').hidden = true; $('home').hidden = false;
@@ -165,7 +185,11 @@ function layoutBoard() {
     return;
   }
   const ins = screen.insets, hud = $('hud').getBoundingClientRect();
+  // the tools are hidden under the win card: their place is measured with them shown for a moment (no paint between)
+  const hidden = $('tools').hidden;
+  $('tools').hidden = false;
   const btns = [...$('tools').querySelectorAll('button')].map((b) => b.getBoundingClientRect());
+  $('tools').hidden = hidden;
   const area = { x: ins.l + 12, y: hud.bottom + 6, w: 0, h: 0 };
   if (compact.matches) {   // on its side: the bar is a column on the left, the tools a column on the right
     const left = Math.min(...btns.map((r) => r.left));

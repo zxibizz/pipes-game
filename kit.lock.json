@@ -30,7 +30,7 @@
     "Dockerfile": "3bcd9751089460a5adc6837b76f84ce1eccbcc7a0b4ac753a45a3810cc285302",
     "server/kit-server.js": "89d4bd86c441ce9b38ce2dbf1b9f84447bee1a6edbbe68f08a50a5f64d16be13",
     "test/kit.test.js": "ecf7ac1ac8db598f268860eb691a8276b9c1c3e6098d053655e7ac519efdd8b2",
-    "tools/kit-sync.mjs": "2b7da8720b3e9538d6e15194a188f6ef4ce5dc454ec9d4e5f533f443a01ac19b",
+    "tools/kit-sync.mjs": "3dac8aa100afd0acfdd50d18f22e96f936118f56c63b9c606109d17b551b1127",
     "tools/release.mjs": "68b9f544aacb57b9968a46887cde48385f45f466db41f0e68915afc46521590a"
   }
 }

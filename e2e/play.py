@@ -98,6 +98,33 @@ def main():
         c.ok(not errors, 'no errors' + (f': {errors[:3]}' if errors else ''))
         ctx.close()
 
+        # found by review: a turn of the phone under the win card, leaving while a level is made, home after a game on a small phone
+        ctx = b.new_context(viewport={'width': 390, 'height': 844})
+        page = ctx.new_page()
+        errors = watch_errors(page)
+        page.goto(base + '/')
+        page.wait_for_selector('#home:not([hidden])')
+        page.evaluate('__pipes.start("path", 1)')
+        page.wait_for_function('__pipes.mode === "play"')
+        page.evaluate('__pipes.solveAllBut(1)')
+        last = page.evaluate('__pipes.game.level.solution.at(-1)')
+        drag(page, last)
+        page.wait_for_selector('#win:not([hidden])', timeout=3000)
+        page.set_viewport_size({'width': 844, 'height': 390})
+        page.wait_for_timeout(800)
+        c.ok(page.evaluate('__pipes.view.s') > 20 and not errors, f'a turn under the win card keeps the board (cell {page.evaluate("__pipes.view.s")})' + (f': {errors[:2]}' if errors else ''))
+        page.evaluate('__pipes.start("path", 400); __pipes.goHome()')
+        page.wait_for_timeout(1500)
+        c.ok(page.evaluate('__pipes.mode') == 'home' and page.is_visible('#home'), 'leaving while a level is made stays home')
+        page.set_viewport_size({'width': 568, 'height': 320})
+        page.evaluate('__pipes.start("path", 1)')
+        page.wait_for_function('__pipes.mode === "play"')
+        page.click('#btnHome')
+        page.wait_for_timeout(500)
+        c.ok(page.evaluate('__pipes.view.level === null && __pipes.view.layer && __pipes.view.layer.width > 0'), 'home on a small phone on its side shows no board of the last game')
+        page.screenshot(path=str(OUT / 'home-568x320-after.png'))
+        ctx.close()
+
         # the board on screens of every shape: on the screen, clear of the bars, cells of at least 34 px
         for w, h, n in [(375, 667, 160), (390, 844, 160), (844, 390, 160), (568, 320, 160), (820, 1180, 160), (1180, 820, 160), (375, 667, 1)]:
             ctx = b.new_context(viewport={'width': w, 'height': h})

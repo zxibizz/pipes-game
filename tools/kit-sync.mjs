@@ -28,6 +28,14 @@ function filesUnder(dir, base = dir) {
 // copy kit/ and shared/ of a game-kit tree into a game; returns the lock written
 export function sync(kitRoot, gameRoot = ROOT) {
   const version = fs.readFileSync(path.join(kitRoot, 'VERSION'), 'utf8').trim();
+  // the files of the old version go first: one the new version no longer has must not stay behind unchecked
+  const lockFile = path.join(gameRoot, 'kit.lock.json');
+  if (fs.existsSync(lockFile)) {
+    for (const rel of Object.keys(JSON.parse(fs.readFileSync(lockFile, 'utf8')).files || {})) {
+      if (rel.startsWith('/') || rel.split('/').includes('..')) continue;
+      fs.rmSync(path.join(gameRoot, rel), { force: true });
+    }
+  }
   const kitDst = path.join(gameRoot, 'public/kit');
   fs.rmSync(kitDst, { recursive: true, force: true });
   const files = {};
