@@ -1,4 +1,4 @@
-"""Draws the game's icons with the game's own drawing (view.js, the "night" look): pwpy tools/icons.py [game-kit checkout]
+"""Draws the game's icons with the game's own drawing (view.js): pwpy tools/icons.py [game-kit checkout]
 
 A 4×4 board with three joined pipes on the page colour, full bleed (the icons are maskable: the board keeps inside
 the middle 80 %, which every launcher shape keeps). Writes public/icons/*.png.
@@ -21,7 +21,7 @@ JS = '''async ([size, inner]) => {
   const b = new Board(level);
   level.solution.forEach((p, i) => { b.paths[i] = p.slice(); });
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
-  const v = createView(); v.setLook('night');
+  const v = createView();
   const pad = (size * (1 - inner)) / 2;
   v.layout(level, { x: pad, y: pad, w: size - pad * 2, h: size - pad * 2 }, size, size, 1);
   v.draw(cv.getContext('2d'), b, 0);

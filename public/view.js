@@ -1,25 +1,17 @@
-// Drawing the board on the canvas. Knows the looks, the colours and the signs of the valves; reads a Board (core.js)
-// and never changes it. The picture is drawn only when something changed or moves (see busy()): a puzzle mostly
-// stands still, and a phone stays cool.
+// Drawing the board on the canvas. Knows the colours and the signs of the valves; reads a Board (core.js) and never
+// changes it. The picture is drawn only when something changed or moves (see busy()): a puzzle mostly stands still,
+// and a phone stays cool.
+//
+// The look: a plain dark sheet of paper, dots for the empty cells, one-colour pipes; the valves are round heads that
+// sleep until their pair is joined. Kept quiet on purpose: no frame, no tinted cells, no highlights.
 //
 // The board may be shown turned a quarter (`turned`: the board's rows become columns), when that gives bigger cells
 // (a tall board on a phone on its side). Cells are always addressed as the board's, the turning lives here only.
 
-// ---------- looks ----------
-// Each look: the page and the board, empty cells, how filled cells are tinted, how a pipe is drawn, the colours.
+export const PAGE = '#26334d';
+const DOT = '#42516f', EYE = '#1f2940';
 // The colours go in order of how far apart they are: the first levels use the first few.
-const BRIGHT = ['#ef4444', '#3b82f6', '#22c55e', '#facc15', '#f97316', '#06b6d4', '#d946ef', '#a3622b', '#8b5cf6', '#f1f5f9', '#84cc16', '#f472b6', '#64748b', '#14b8a6'];
-export const LOOKS = {
-  // night: polished tubes with couplings on a dark blue board
-  night: { bg: '#16203a', board: '#1f2b4a', cell: '#26345a', grid: 'rgba(0,0,0,0)', tint: 0.22, pipe: 'tube', valve: 'metal', colors: BRIGHT, light: false },
-  // garden: garden hoses on a lawn, soil under filled cells
-  garden: { bg: '#2f6b2a', board: '#3f8a35', cell: '#4c9a40', grid: 'rgba(0,0,0,0)', tint: 0.3, tintWith: '#6b4a2b', pipe: 'hose', valve: 'tap', colors: BRIGHT.map((c) => (c === '#22c55e' ? '#1e293b' : c)), light: false },
-  // paper: felt-tip lines on squared paper
-  paper: { bg: '#f4efe3', board: '#fffdf7', cell: '#fffdf7', grid: 'rgba(60,90,160,.18)', tint: 0.16, pipe: 'marker', valve: 'dot', colors: BRIGHT.map((c) => (c === '#f1f5f9' ? '#1f2937' : c === '#facc15' ? '#eab308' : c)), light: true },
-  // neon: glowing tubes on black glass
-  neon: { bg: '#07080f', board: '#0c0f1c', cell: '#111528', grid: 'rgba(120,140,255,.10)', tint: 0.18, pipe: 'glow', valve: 'ring', colors: BRIGHT, light: false },
-};
-export const LOOK_IDS = Object.keys(LOOKS);
+export const COLORS = ['#e8604f', '#5b93ea', '#4fae73', '#f3c044', '#f0924a', '#36c3dc', '#e07cc0', '#b98a62', '#8f6bcb', '#efe6d6', '#b3cf4f', '#f5a3b0', '#98a2b4', '#3a9e92'];
 
 // the signs on the valves, for when colours alone are hard to tell apart: drawn in a unit box around (0, 0)
 const SIGNS = [
@@ -52,18 +44,33 @@ function shade(hex, k, a = 1) {   // k < 0 darker, k > 0 lighter
 }
 const ease = (x) => 1 - (1 - x) * (1 - x);
 
+// the grain of the paper: a small tile, made once
+let grain = null;
+function grainTile() {
+  if (grain) return grain;
+  grain = document.createElement('canvas'); grain.width = grain.height = 256;
+  const g = grain.getContext('2d');
+  for (let i = 0; i < 6500; i++) {
+    const a = Math.random();
+    g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a * 0.04})` : `rgba(255,255,255,${a * 0.08})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 1.6, 1 + Math.random());
+  }
+  return grain;
+}
+
 export function createView() {
   const v = {
-    look: LOOKS.night, lookId: 'night', signs: false,
+    signs: false,
     level: null, turned: false, s: 0, x0: 0, y0: 0, cols: 0, rows: 0, W: 0, H: 0, dpr: 1,
     layer: null, dirty: true, fx: [], finger: null,
   };
+  let lids = [];   // by colour: is the pair shown awake (undefined: not shown yet)
 
-  v.setLook = (id) => { v.lookId = LOOKS[id] ? id : 'night'; v.look = LOOKS[v.lookId]; v.layer = null; v.dirty = true; };
-  v.color = (c) => v.look.colors[c % v.look.colors.length];
+  v.color = (c) => COLORS[c % COLORS.length];
 
   // Lay the board out in the area (CSS px of the page: { x, y, w, h }), on a canvas of W×H device px.
   v.layout = (level, area, W, H, dpr) => {
+    if (level !== v.level) lids = [];   // another board: its heads are shown as they are, without waking up
     Object.assign(v, { level, W, H, dpr });
     v.layer = null; v.dirty = true;   // the still picture is made anew (with no board, just the page)
     if (!level) return;
@@ -96,49 +103,21 @@ export function createView() {
   v.towards = (px, py) => [(px * v.dpr - v.x0) / v.s, (py * v.dpr - v.y0) / v.s];
   v.colRow = colRow; v.cellOf = cellOf;
 
-  // ---------- the still part: page, board, empty cells ----------
+  // ---------- the still part: the page and the dots of the cells ----------
   function still() {
-    const L = v.look, cv = v.layer || document.createElement('canvas');
+    const cv = v.layer || document.createElement('canvas'), s = v.s;
     cv.width = v.W; cv.height = v.H;
-    const g = cv.getContext('2d'), s = v.s, bw = s * v.cols, bh = s * v.rows, pad = Math.round(s * 0.14);
-    g.fillStyle = L.bg; g.fillRect(0, 0, v.W, v.H);
-    if (v.lookId === 'garden') {   // a mown lawn: stripes
-      g.fillStyle = 'rgba(255,255,255,.035)';
-      for (let x = -v.H; x < v.W; x += 80 * v.dpr) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 40 * v.dpr, 0); g.lineTo(x + 40 * v.dpr + v.H, v.H); g.lineTo(x + v.H, v.H); g.fill(); }
-    }
-    if (v.lookId === 'paper') {   // squared paper over the whole page
-      g.strokeStyle = 'rgba(60,90,160,.08)'; g.lineWidth = Math.max(1, v.dpr);
-      const step = 22 * v.dpr;
-      g.beginPath();
-      for (let x = 0.5; x < v.W; x += step) { g.moveTo(x, 0); g.lineTo(x, v.H); }
-      for (let y = 0.5; y < v.H; y += step) { g.moveTo(0, y); g.lineTo(v.W, y); }
-      g.stroke();
-    }
-    if (!v.level) { v.layer = cv; return; }
-    // the board
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 18 * v.dpr; g.shadowOffsetY = 5 * v.dpr;
-    g.fillStyle = L.board;
-    rr(g, v.x0 - pad, v.y0 - pad, bw + pad * 2, bh + pad * 2, pad * 1.6); g.fill();
-    g.restore();
-    // empty cells: soft tiles
-    g.fillStyle = L.cell;
-    const gap = Math.max(1, Math.round(s * 0.05));
-    if (L.cell !== L.board) {
-      for (let r = 0; r < v.rows; r++) for (let c = 0; c < v.cols; c++) { rr(g, v.x0 + c * s + gap, v.y0 + r * s + gap, s - gap * 2, s - gap * 2, s * 0.16); g.fill(); }
-    }
-    if (L.grid !== 'rgba(0,0,0,0)') {
-      g.strokeStyle = L.grid; g.lineWidth = Math.max(1, v.dpr);
-      g.beginPath();
-      for (let c = 0; c <= v.cols; c++) { g.moveTo(v.x0 + c * s + 0.5, v.y0); g.lineTo(v.x0 + c * s + 0.5, v.y0 + bh); }
-      for (let r = 0; r <= v.rows; r++) { g.moveTo(v.x0, v.y0 + r * s + 0.5); g.lineTo(v.x0 + bw, v.y0 + r * s + 0.5); }
-      g.stroke();
-    }
+    const g = cv.getContext('2d');
+    g.fillStyle = PAGE; g.fillRect(0, 0, v.W, v.H);
+    g.fillStyle = g.createPattern(grainTile(), 'repeat'); g.fillRect(0, 0, v.W, v.H);
     v.layer = cv;
+    if (!v.level) return;
+    g.fillStyle = DOT;
+    for (let r = 0; r < v.rows; r++) for (let c = 0; c < v.cols; c++) disc(g, v.x0 + (c + 0.5) * s, v.y0 + (r + 0.5) * s, s * 0.065);
   }
 
   // ---------- effects ----------
-  // pulse: water runs along a pipe just joined; flash: a hinted pipe glows; win: water through all of them, sparks
+  // pulse: a light runs along a pipe just joined; flash: a hinted pipe glows; win: a light through all of them, sparks
   v.pulse = (c, t) => { v.fx.push({ kind: 'pulse', c, t0: t, dur: 1100 }); v.dirty = true; };
   v.flash = (c, t) => { v.fx.push({ kind: 'flash', c, t0: t, dur: 1000 }); v.dirty = true; };
   v.win = (t) => {
@@ -162,117 +141,89 @@ export function createView() {
     g.drawImage(v.layer, 0, 0);
     v.dirty = false;
     if (!board) return;
-    const L = v.look, s = v.s;
-    // filled cells take a tint of their pipe's colour
-    const gap = Math.max(1, Math.round(s * 0.05));
-    board.paths.forEach((p, c) => {
-      if (!p.length) return;
-      g.fillStyle = L.tintWith ? shade(L.tintWith, 0, L.tint) : shade(v.color(c), 0, L.tint);
-      for (const i of p) { const [col, row] = colRow(i); rr(g, v.x0 + col * s + gap, v.y0 + row * s + gap, s - gap * 2, s - gap * 2, s * 0.16); g.fill(); }
+    const s = v.s;
+    // a pair joined or cut since the last frame: its heads open or close their eyes
+    board.ends.forEach((_, c) => {
+      const done = board.complete(c);
+      if (lids[c] !== undefined && lids[c] !== done) { v.fx = v.fx.filter((f) => f.kind !== 'lids' || f.c !== c); v.fx.push({ kind: 'lids', c, t0: t, dur: 260 }); }
+      lids[c] = done;
     });
-    // pipes
+    board.paths.forEach((p, c) => { if (p.length > 1) pipe(g, p, c); });
     const won = v.fx.find((f) => f.kind === 'win');
-    board.paths.forEach((p, c) => { if (p.length > 1) pipe(g, p, c, board.complete(c)); });
-    // water in joined pipes
     for (const f of v.fx) {
-      if (f.kind !== 'pulse' && f.kind !== 'win') continue;
-      const k = (t - f.t0) / f.dur;
-      board.paths.forEach((p, c) => {
-        if (p.length < 2 || (f.kind === 'pulse' && c !== f.c)) return;
-        water(g, p, k, t - f.t0);
-      });
+      const k = Math.max(0, (t - f.t0) / f.dur);
+      if (f.kind === 'win' || (f.kind === 'pulse' && !won)) board.paths.forEach((p, c) => { if (p.length > 1 && (f.kind === 'win' || c === f.c)) light(g, p, k); });
+      if (f.kind === 'flash' && board.paths[f.c].length > 1) {
+        g.save(); g.globalAlpha = (1 - k) * 0.7;
+        line(g, board.paths[f.c]); g.strokeStyle = '#fff'; g.lineWidth = s * 0.66; g.stroke();
+        g.restore();
+        pipe(g, board.paths[f.c], f.c);
+      }
     }
-    for (const f of v.fx) if (f.kind === 'flash' && board.paths[f.c].length > 1) {
-      const k = 1 - (t - f.t0) / f.dur;
-      g.save(); g.globalAlpha = Math.max(0, k) * 0.7;
-      line(g, board.paths[f.c]); g.strokeStyle = '#fff'; g.lineWidth = s * 0.62; g.stroke();
-      g.restore();
-      pipe(g, board.paths[f.c], f.c, board.complete(f.c));
-    }
-    // valves on top
-    board.ends.forEach(([a, b], c) => { const done = board.complete(c); valve(g, a, c, done, won); valve(g, b, c, done, won); });
+    // the heads on top
+    board.ends.forEach(([a, b], c) => {
+      const f = v.fx.find((x) => x.kind === 'lids' && x.c === c), k = f ? Math.min(1, (t - f.t0) / f.dur) : 1;
+      const r = s * 0.37 * (1 + (f && lids[c] ? 0.12 * Math.sin(Math.PI * k) : 0) + (won ? 0.05 * Math.sin((t - won.t0) / 90) : 0));
+      head(g, a, c, r, lids[c] ? k : 1 - k); head(g, b, c, r, lids[c] ? k : 1 - k);
+    });
     // the finger: a soft disc of the colour being drawn, so it shows round the fingertip
     if (v.finger && board.drag) {
-      const [fx, fy] = v.finger;
-      g.fillStyle = shade(v.color(board.drag.c), 0, 0.22);
-      g.beginPath(); g.arc(fx * v.dpr, fy * v.dpr, s * 0.95, 0, Math.PI * 2); g.fill();
+      g.fillStyle = shade(v.color(board.drag.c), 0, 0.2);
+      disc(g, v.finger[0] * v.dpr, v.finger[1] * v.dpr, s * 0.95);
     }
     for (const f of v.fx) if (f.kind === 'spark' && t >= f.t0) spark(g, f, (t - f.t0) / f.dur);
   };
 
+  // the path of a pipe through the centres of its cells, with round turns
   function line(g, p) {
     g.beginPath();
-    p.forEach((i, k) => { const [x, y] = v.center(i); if (k) g.lineTo(x, y); else g.moveTo(x, y); });
+    let [x, y] = v.center(p[0]);
+    g.moveTo(x, y);
+    for (let k = 1; k < p.length; k++) {
+      [x, y] = v.center(p[k]);
+      if (k === p.length - 1) g.lineTo(x, y);
+      else { const [nx, ny] = v.center(p[k + 1]); g.arcTo(x, y, nx, ny, v.s * 0.44); }   // (straight on: a plain line)
+    }
     g.lineCap = 'round'; g.lineJoin = 'round';
   }
-  function pipe(g, p, c, done) {
-    const L = v.look, s = v.s, col = v.color(c);
-    line(g, p);
-    if (L.pipe === 'tube') {
-      g.strokeStyle = shade(col, -0.45); g.lineWidth = s * 0.44; g.stroke();
-      g.strokeStyle = col; g.lineWidth = s * 0.34; g.stroke();
-      g.save(); g.translate(-s * 0.05, -s * 0.06);
-      g.strokeStyle = shade(col, 0.55, 0.75); g.lineWidth = s * 0.08; g.stroke();
-      g.restore();
-      // couplings where the tube turns
-      for (let k = 1; k < p.length - 1; k++) {
-        const [a, b] = [p[k - 1], p[k + 1]];
-        if (Math.abs(a - b) === 2 || Math.abs(a - b) === 2 * v.level.w) continue;   // straight on
-        const [x, y] = v.center(p[k]);
-        g.fillStyle = shade(col, -0.3); g.beginPath(); g.arc(x, y, s * 0.25, 0, Math.PI * 2); g.fill();
-        g.fillStyle = shade(col, 0.25); g.beginPath(); g.arc(x - s * 0.04, y - s * 0.04, s * 0.16, 0, Math.PI * 2); g.fill();
-      }
-    } else if (L.pipe === 'hose') {
-      g.strokeStyle = shade(col, -0.5); g.lineWidth = s * 0.4; g.stroke();
-      g.strokeStyle = col; g.lineWidth = s * 0.3; g.stroke();
-      g.setLineDash([s * 0.05, s * 0.18]); g.strokeStyle = shade(col, -0.25); g.lineWidth = s * 0.3; g.stroke(); g.setLineDash([]);
-    } else if (L.pipe === 'marker') {
-      g.strokeStyle = shade(col, 0, 0.9); g.lineWidth = s * 0.36; g.stroke();
-    } else {   // glow
-      g.strokeStyle = shade(col, 0, done ? 0.22 : 0.14); g.lineWidth = s * 0.62; g.stroke();
-      g.strokeStyle = shade(col, 0, 0.55); g.lineWidth = s * 0.34; g.stroke();
-      g.strokeStyle = shade(col, 0.6); g.lineWidth = s * 0.12; g.stroke();
-    }
-  }
-  function water(g, p, k, ms) {
+  function pipe(g, p, c) {
     const s = v.s;
     line(g, p);
+    // the shadow of paper: two flat strokes, not a blur (a blur over a whole board is dear on a phone)
+    g.save(); g.strokeStyle = 'rgba(8,14,28,.16)';
+    g.translate(s * 0.01, s * 0.035); g.lineWidth = s * 0.55; g.stroke();
+    g.translate(0, s * 0.025); g.lineWidth = s * 0.5; g.stroke();
+    g.restore();
+    g.strokeStyle = v.color(c); g.lineWidth = s * 0.5; g.stroke();
+  }
+  // a pale light that runs once from one end of the pipe to the other
+  function light(g, p, k) {
+    const s = v.s, len = (p.length - 1) * s, dash = Math.min(len, s * 1.4);
+    line(g, p);
     g.save();
-    g.globalAlpha = Math.max(0, Math.sin(Math.PI * Math.min(1, k))) * 0.85;
-    g.setLineDash([s * 0.22, s * 0.48]); g.lineDashOffset = -ms * 0.004 * s;
-    g.strokeStyle = '#fff'; g.lineWidth = s * 0.12; g.stroke();
+    g.globalAlpha = 0.45 * Math.sin(Math.PI * Math.min(1, k));
+    g.setLineDash([dash, len * 2 + dash]); g.lineDashOffset = dash - ease(Math.min(1, k)) * (len + dash);
+    g.strokeStyle = '#fff'; g.lineWidth = s * 0.2; g.stroke();
     g.restore();
   }
-  function valve(g, i, c, done, won) {
-    const L = v.look, s = v.s, [x, y] = v.center(i), col = v.color(c);
-    const r = s * (L.valve === 'dot' ? 0.34 : 0.37) * (won ? 1 + 0.06 * Math.sin((performance.now() - won.t0) / 90) : 1);
-    if (L.valve === 'metal') {
-      g.fillStyle = '#9aa6bd'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#e9eef7'; g.beginPath(); g.arc(x - r * 0.12, y - r * 0.12, r * 0.86, 0, Math.PI * 2); g.fill();
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, r * 0.72, 0, Math.PI * 2); g.fill();
-      g.fillStyle = shade(col, 0.5, 0.7); g.beginPath(); g.arc(x - r * 0.25, y - r * 0.28, r * 0.22, 0, Math.PI * 2); g.fill();
-    } else if (L.valve === 'tap') {
-      g.fillStyle = shade(col, -0.45); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, r * 0.8, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = shade(col, -0.45); g.lineWidth = s * 0.07; g.lineCap = 'round';   // the handle of a tap
-      g.beginPath(); g.moveTo(x - r * 0.5, y); g.lineTo(x + r * 0.5, y); g.stroke();
-    } else if (L.valve === 'ring') {
-      g.fillStyle = shade(col, 0, 0.25); g.beginPath(); g.arc(x, y, r * 1.15, 0, Math.PI * 2); g.fill();
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, r * 0.8, 0, Math.PI * 2); g.fill();
-      g.fillStyle = shade(col, 0.7); g.beginPath(); g.arc(x, y, r * 0.38, 0, Math.PI * 2); g.fill();
-    } else {
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-    if (done && L.valve !== 'ring') {   // joined: a bright rim
-      g.strokeStyle = shade(col, 0.6, 0.9); g.lineWidth = s * 0.05; g.beginPath(); g.arc(x, y, r + s * 0.05, 0, Math.PI * 2); g.stroke();
-    }
-    if (v.signs) {
-      const k = s * 0.25, light = ['#facc15', '#f1f5f9', '#84cc16', '#eab308'].includes(col);
+  // a valve: a round head, two dot eyes; open: 0 asleep … 1 awake
+  function head(g, i, c, r, open) {
+    const [x, y] = v.center(i), col = v.color(c);
+    g.fillStyle = col; disc(g, x, y, r);
+    g.fillStyle = g.strokeStyle = EYE; g.lineCap = 'round';
+    if (v.signs) {   // the sign takes the place of the eyes; a joined pair gets a pale rim instead
+      const k = r * 0.68;
+      if (open > 0.5) { g.strokeStyle = shade(col, 0.6); g.lineWidth = r * 0.14; g.beginPath(); g.arc(x, y, r * 0.95, 0, Math.PI * 2); g.stroke(); g.strokeStyle = EYE; }
       g.save(); g.translate(x, y); g.scale(k, k);
       g.beginPath(); SIGNS[c % SIGNS.length](g);
-      if (c % SIGNS.length === SIGNS.length - 1) { g.strokeStyle = light ? '#1f2937' : '#fff'; g.lineWidth = 0.26; g.lineCap = 'round'; g.stroke(); }
-      else { g.fillStyle = light ? '#1f2937' : '#fff'; g.fill('evenodd'); }
+      if (c % SIGNS.length === SIGNS.length - 1) { g.lineWidth = 0.26; g.stroke(); } else g.fill('evenodd');
       g.restore();
+      return;
+    }
+    for (const e of [-1, 1]) {
+      g.beginPath();
+      if (open < 0.4) { g.lineWidth = r * 0.13; g.arc(x + e * r * 0.38, y - r * 0.08, r * 0.2, 0.3, Math.PI - 0.3); g.stroke(); }
+      else { g.ellipse(x + e * r * 0.36, y, r * 0.155, r * 0.155 * open, 0, 0, Math.PI * 2); g.fill(); }
     }
   }
   function spark(g, f, k) {
@@ -284,9 +235,4 @@ export function createView() {
   return v;
 }
 
-function rr(g, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
-  g.beginPath();
-  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
-  g.closePath();
-}
+function disc(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }

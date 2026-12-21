@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#16203a">
+<meta name="theme-color" content="#26334d">
 <meta name="description" content="Connect the pipes of each colour and fill the whole board: no ads, works offline">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,12 +17,14 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="kit/ui.css">
 <style>
-  /* the colours follow the look (view.js sets --bg and body.light) */
-  :root { --bg: #16203a; --soft: rgba(255, 255, 255, .7); }
-  body.light { color: #24314d; --soft: rgba(36, 49, 77, .65); }
-  body.light .screen:not(.tint), body.light .ver { color: #24314d; }
+  /* flat paper shapes on one dark sheet; --bg is the page of view.js */
+  :root { --bg: #26334d; --soft: rgba(238, 242, 248, .62); --flat: #35435f; --paper: #eef2f8; --sun: #f3c044; }
+  .screen:not(.tint), #title { color: var(--paper); }
+  #hud .ib, #tools .ib, #home .ib:not(.upd) { background: var(--flat); color: var(--paper); box-shadow: none; }
+  .cta, .cta:active { background: var(--sun); color: var(--bg); box-shadow: 0 4px 12px rgba(8, 14, 28, .35); }
+  .card { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-  /* home: the title in pipe letters, the path's level on the big button, the puzzle of the day under it */
+  /* home: the title, the path's level on the big button, the puzzle of the day under it */
   #home { justify-content: flex-start; }
   #home h1 { margin: 6vh 0 0; font-size: clamp(44px, 16vw, 104px); font-weight: 900; letter-spacing: -.02em; line-height: 1;
     text-align: center; }
@@ -32,12 +34,12 @@
   .go .cta { width: 116px; height: 116px; font-size: 64px; }
   #homeLevel { font-size: 20px; font-weight: 800; color: inherit; }
   #btnDaily { margin: 22px 0 5vh; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px;
-    border-radius: 26px; background: var(--glass); color: var(--ink); font-weight: 800; font-size: 18px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, .18); max-width: 100%; }
+    border-radius: 26px; background: var(--flat); color: var(--paper); font-weight: 800; font-size: 18px;
+    max-width: 100%; }
   #btnDaily svg { font-size: 24px; flex: none; }
   #btnDaily .when { font-weight: 600; opacity: .7; white-space: nowrap; }
   #btnDaily .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #btnDaily .ok { color: #22a35a; }
+  #btnDaily .ok { color: #6fd39a; }
   #btnDaily:active { transform: scale(.96); }
 
   /* in the game: home and the level on top, the progress under them, the tools at the bottom */
@@ -46,11 +48,10 @@
   #stats { flex-basis: 100%; display: flex; justify-content: center; gap: 18px; font-size: 15px; font-weight: 700; color: var(--soft);
     margin-top: 2px; pointer-events: none; }
   #stats span { display: inline-flex; align-items: center; gap: 5px; }
-  #stats svg { font-size: 17px; }
+  #stats span + span::before { content: '·'; margin: 0 6px 0 -6px; opacity: .8; }
   #tools { position: fixed; left: 0; right: 0; bottom: calc(var(--bottom) + 14px); display: flex; justify-content: center; gap: 26px; pointer-events: none; }
   #tools .ib { width: 54px; height: 54px; font-size: 28px; pointer-events: auto; }
   :root.tall #tools { position: absolute; }
-  body.light .ib:not(.solid) { background: rgba(36, 49, 77, .1); }
 
   /* the win: a card over the board */
   #win .big { font-size: 64px; color: #22a35a; }
@@ -67,6 +68,7 @@
       padding: calc(var(--top) + 8px) 0 calc(var(--bottom) + 10px) calc(var(--left) + 10px); box-sizing: border-box; }
     #title { flex: 0 0 auto; font-size: 15px; white-space: normal; line-height: 1.2; width: 100%; }
     #stats { flex: 0 0 auto; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; font-size: 14px; }
+    #stats span + span::before { content: none; }
     :root.tall #hud { bottom: auto; height: var(--app-h); }
     #tools { left: auto; top: 0; bottom: 0; right: calc(var(--right) + 12px); flex-direction: column; justify-content: center; gap: 16px; }
     #home h1 { margin-top: 0; font-size: clamp(32px, 12vh, 64px); }
@@ -82,8 +84,8 @@
   <span id="title"></span>
   <button class="ib" id="btnGameSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
   <div id="stats">
-    <span id="statJoined" role="img"><svg><use href="#i-pipe"/></svg><b class="num" id="joinedN">0/0</b></span>
-    <span id="statFilled" role="img"><svg><use href="#i-grid"/></svg><b class="num" id="filledN">0%</b></span>
+    <span id="statJoined" role="img"><b class="num" id="joinedN">0/0</b></span>
+    <span id="statFilled" role="img"><b class="num" id="filledN">0%</b></span>
   </div>
 </div>
 <div id="tools" hidden>

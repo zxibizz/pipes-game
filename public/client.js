@@ -13,23 +13,19 @@ import { $, on, langSheet, settingsSheet, switchRow, anySheetOpen, versionLabel 
 import { perfStrip, perfOn } from './kit/perf.js';
 import { Board } from './core.js';
 import { GEN_VERSION, dayKey, makeLevel, makeDaily } from './gen.js';
-import { createView, LOOKS } from './view.js';
+import { createView } from './view.js';
 import { sfx } from './sounds.js';
 
 addIcons({
-  pipe: 'M3 6h8a7 7 0 0 1 7 7v7h-4v-7a3 3 0 0 0-3-3H3z M1 4h2v8H1z M12 20h8v2h-8z',
   signs: 'M6.5 3 11 11H2zM17.5 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM3 14h7v7H3zM17.5 13l4 4-4 4-4-4z',
 });
 
 // ---------- saved state ----------
 const SET_KEY = 'pipes.settings', PROG_KEY = 'pipes.progress', GAME_KEY = 'pipes.game', DAY_KEY = 'pipes.day';
-const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0, haptic: true, signs: false, look: 'night' });
+const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0, haptic: true, signs: false });
 const progress = load(PROG_KEY, 1, null) || { level: 1, days: {} };
 const saveSettings = () => save(SET_KEY, settings);
 const saveProgress = () => save(PROG_KEY, progress);
-// for the owner's look-pick: ?look=garden in the address once, and it stays
-const askedLook = new URLSearchParams(location.search).get('look');
-if (askedLook && LOOKS[askedLook]) { settings.look = askedLook; saveSettings(); }
 initAudio(settings);
 
 // ---------- levels: made in a worker, kept once made ----------
@@ -72,18 +68,8 @@ function getLevel(id) {
 let mode = 'home';   // home | play | won
 let game = null;     // { id, kind: 'path' | 'day', n, key, level, board }
 const v = createView();
-v.setLook(settings.look);
 v.signs = settings.signs;
 const perf = perfStrip();
-
-function applyLook() {
-  const L = LOOKS[v.lookId];
-  document.documentElement.style.setProperty('--bg', L.bg);
-  document.body.classList.toggle('light', L.light);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', L.bg);
-  v.dirty = true;
-}
-applyLook();
 
 function storeGame() {
   if (!game) return;
@@ -167,7 +153,7 @@ const dateLabel = (key) => {
 // ---------- screen ----------
 let c = null;
 const compact = matchMedia('(orientation: landscape) and (max-height: 540px)');
-// the home screen shows a small solved board in the chosen look, between the title and the play button
+// the home screen shows a small solved board, between the title and the play button
 let art = null;
 function homeArt() {
   if (!art) {

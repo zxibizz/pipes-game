@@ -19,7 +19,8 @@ timers, no lives, works offline (PWA). Site: `https://pipes.games.bubas.cc`.
 - A board half drawn is kept on the device (the path's and the day's apart) and comes back after a reload.
 - Settings: volume, vibration (Android), signs on the valves (shapes in addition to colours, for when colours are
   hard to tell apart).
-- Looks: `night` (default), `garden`, `paper`, `neon` — `?look=<id>` in the address picks one and it stays.
+- The look: a plain dark sheet, dots for empty cells, one-colour pipes; the valves are round heads that sleep until their
+  pair is joined. Kept quiet on purpose.
 
 ## Levels
 
@@ -49,7 +50,7 @@ In the page levels are made in a worker (`public/gen-worker.js`), the next one w
 
 - `public/core.js` — the rules of a board: drawing, cutting, undo, hint, the win. No DOM, runs in the tests.
 - `public/gen.js` — the generator, the solver, the path and the day. No DOM.
-- `public/view.js` — drawing on the canvas: looks, colours, signs, water in joined pipes, the win.
+- `public/view.js` — drawing on the canvas: colours, signs, the heads waking up, the win.
 - `public/client.js` — screens, the finger, saving; `public/sounds.js` — sounds made of the kit's notes.
 - `public/lang/*.js` — the game's words in 13 languages; `public/kit/` — the shell from
   [game-kit](https://github.com/zxibizz/game-kit) (screen, sound, updates, languages, settings). **Not edited here.**
