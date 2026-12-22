@@ -251,10 +251,10 @@ export function createView() {
       // the water runs in once the pipe is whole, and out again when it is cut
       if (done && q.tip >= len - 0.3) {
         if (!q.done) { q.done = true; q.hop[board.valve[p[0]] === c && p[0] === board.ends[c][0] ? 0 : 1] = t; }
-        if (q.water < len) {
+        if (q.water < len - 0.01) {   // (a new layout gives the same length only nearly: that is not a new arrival)
           q.water += Math.max(9, len / 0.95) * dt; moving = true;
-          if (q.water >= len) arrive(board, c, q, p, t);
-        }
+          if (q.water >= len - 0.01) { q.water = len; arrive(board, c, q, p, t); }
+        } else q.water = len;
       } else if (!done) {
         q.done = false;
         if (q.water > 0) { q.water = Math.max(0, Math.min(q.water, len) - 30 * dt); moving = true; }
@@ -312,7 +312,7 @@ export function createView() {
     g.globalAlpha = 1;
     g.drawImage(v.layer, 0, 0);
     v.dirty = false;
-    if (!board || !v.level) return;
+    if (!board || !v.level) { moving = false; return; }
     const s = v.s, n = v.topo.n;
     follow(board, t, dt);
     const won = v.fx.find((f) => f.kind === 'win');

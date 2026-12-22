@@ -130,6 +130,12 @@ def main():
             page.evaluate('__pipes.start("path", 0, 1)')
             page.wait_for_function('__pipes.mode === "play"')
             page.evaluate('__pipes.solveAllBut(1)')
+            page.wait_for_function('!__pipes.view.filling(__pipes.game.board)')
+            page.evaluate('() => { window.__n = 0; __pipes.view.onArrive = () => { window.__n++; }; }')
+            for size in ((400, 700), (844, 390), (390, 844)):
+                page.set_viewport_size({'width': size[0], 'height': size[1]})
+                page.wait_for_timeout(500)
+            c.ok(page.evaluate('window.__n') == 0, 'a turn of the phone does not fill the pipes again')
             last = page.evaluate('__pipes.game.level.solution.at(-1)')
             drag(page, last)
             page.wait_for_selector('#win:not([hidden])', timeout=8000)

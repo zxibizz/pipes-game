@@ -90,7 +90,7 @@ const perf = perfStrip();
 // the board left half drawn: one for every chapter and one for the day
 const gameKey = (kind, ch) => (kind === 'path' ? `${GAME_KEY}.${CHAPTERS[ch].id}` : DAY_KEY);
 function storeGame() {
-  if (!game) return;
+  if (!game || mode !== 'play') return;   // a solved board is not kept
   save(gameKey(game.kind, game.ch), { id: game.id, gen: GEN_VERSION, state: game.board.save() });
 }
 function storedState(kind, ch, id) {
@@ -195,6 +195,7 @@ function chapterRow() {
     b.innerHTML = `<i><svg><use href="#i-ch-${q.id}"/></svg></i><span class="num">${whole ? '<svg><use href="#i-check"/></svg>' : q.endless ? done || '∞' : `${done}/${len}`}</span>`;
     b.addEventListener('click', () => {
       if (ch === progress.ch) return;
+      ticket++; $('wait').hidden = true;   // a level still on its way is not wanted any more
       progress.ch = ch; saveProgress(); sfx.tap();
       chapterRow(); v.touch(performance.now()); layoutBoard();
       getLevel(levelId(ch, progress.at[ch]));
