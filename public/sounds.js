@@ -1,7 +1,7 @@
 // The game's sounds. Water is water: recordings (CC0, sources in CREDITS.md), public/sfx/*.wav, loaded on the first
 // sound; until they are here the kit's filtered noise stands in. The rest is made of the kit's notes. Everything sits
 // low and soft: high beeps tire on a phone speaker, and a puzzle is played for a long while.
-import { note, burst, semi, vary, haptic, live, fxBus } from './kit/audio.js';
+import { note, burst, semi, vary, haptic, live, fxBus, level } from './kit/audio.js';
 
 const FILES = ['flow', 'plop1', 'plop2', 'splash'];
 const bufs = {};
@@ -13,17 +13,19 @@ function loadAll(ctx) {
   Promise.all(FILES.map((id) => fetch(`sfx/${id}.wav`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(decode).then((b) => { bufs[id] = b; })))
     .catch(() => { failedAt = performance.now(); loading = false; });
 }
-// a recording: rate — its pitch, dur — cut to so many seconds with a soft end, lp — a low-pass, Hz.
+// a recording: vol — under the player's volume, like the kit's notes; a — a soft start, s; rate — its pitch;
+// dur — cut to so many seconds with a soft end; lp — a low-pass, Hz.
 // false — not loaded yet (the caller stands in)
-function play(id, { rate = 1, vol = 0.6, delay = 0, dur = 0, lp = 5000 } = {}) {
+function play(id, { rate = 1, vol = 0.2, a = 0.004, delay = 0, dur = 0, lp = 5000 } = {}) {
   const ctx = live();
   if (!ctx) return true;   // no sound now (muted, hidden): nothing to stand in for
   if (!bufs[id]) { loadAll(ctx); return false; }
-  const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), t = ctx.currentTime + delay;
+  const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), t = ctx.currentTime + 0.02 + delay;   // a little ahead, as the kit does: no click
   src.buffer = bufs[id]; src.playbackRate.value = rate;
   f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.4;
-  g.gain.setValueAtTime(vol, t);
-  if (dur) { g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + dur); }
+  const v = vol * level();
+  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a);
+  if (dur) { g.gain.setValueAtTime(v, t + dur * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + dur); }
   src.connect(f); f.connect(g); g.connect(fxBus());
   src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); };
   src.start(t);
@@ -47,11 +49,11 @@ export const sfx = {
     note(f, { type: 'triangle', vol: 0.16, dur: 0.3, lp: 2400 });
     note(f * 1.5, { type: 'triangle', vol: 0.1, dur: 0.36, delay: 0.06, lp: 2400 });
     // the water runs as long as it is seen to (view.js: 9 cells a second, a second at most)
-    if (!play('flow', { vol: 0.8, rate: vary(0.06), dur: 0.45 + Math.min(0.95, len / 9) })) burst({ type: 'bandpass', f0: 300, f1: 1200, q: 0.9, vol: 0.12, a: 0.06, dur: 0.5 });
+    if (!play('flow', { vol: 0.26, a: 0.12, lp: 2600, rate: vary(0.06), dur: 0.45 + Math.min(0.95, len / 9) })) burst({ type: 'bandpass', f0: 300, f1: 1200, q: 0.9, vol: 0.12, a: 0.06, dur: 0.5 });
     haptic(12);
   },
   // the water is at the far head
-  arrive() { play(Math.random() < 0.5 ? 'plop1' : 'plop2', { vol: 0.55, rate: vary(0.12), lp: 3500 }); haptic(8); },
+  arrive() { play(Math.random() < 0.5 ? 'plop1' : 'plop2', { vol: 0.16, rate: vary(0.12), lp: 2200 }); haptic(8); },
   // out over one edge, in over the other
   through() { note(294, { type: 'sine', vol: 0.14, dur: 0.2, to: 587 }); },
   undo() { note(330, { type: 'triangle', vol: 0.1, dur: 0.08, to: 247, lp: 1500 }); },
@@ -60,8 +62,8 @@ export const sfx = {
   win() {
     [0, 4, 7, 12, 16].forEach((n, i) => note(semi(262, n), { type: 'triangle', vol: 0.17, dur: i === 4 ? 0.7 : 0.22, delay: 0.05 + i * 0.09, lp: 2600 }));
     burst({ type: 'bandpass', f0: 250, f1: 1600, q: 0.8, vol: 0.08, a: 0.15, dur: 0.9 });
-    play('splash', { vol: 0.5, lp: 4000 });
-    play('flow', { vol: 0.7, rate: 0.92, delay: 0.1, dur: 1.4 });
+    play('splash', { vol: 0.25, a: 0.01, lp: 3000 });
+    play('flow', { vol: 0.26, a: 0.12, lp: 2600, rate: 0.92, delay: 0.1, dur: 1.4 });
     haptic([12, 50, 12, 50, 40]);
   },
   tap() { note(440, { type: 'triangle', vol: 0.08, dur: 0.06, lp: 1600 }); },
