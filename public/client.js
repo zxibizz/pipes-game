@@ -12,18 +12,35 @@ import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, switchRow, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip, perfOn } from './kit/perf.js';
 import { Board } from './core.js';
-import { GEN_VERSION, dayKey, makeLevel, makeDaily } from './gen.js';
+import { GEN_VERSION, CHAPTERS, chapterLength, dayKey, dailySpec, levelId, levelSpec, makeById } from './gen.js';
 import { createView } from './view.js';
 import { sfx } from './sounds.js';
 
 addIcons({
+  'ch-plain': 'M5 3a3 3 0 0 1 2.83 2H14a4 4 0 0 1 4 4v6.17a3 3 0 1 1-2 0V9a2 2 0 0 0-2-2H7.83A3 3 0 1 1 5 3z',
+  'ch-wall': 'M3 5h8v4H3zM13 5h8v4h-8zM3 15h8v4H3zM13 15h8v4h-8zM7 10h10v4H7z',
+  'ch-bridge': 'M2 9.5h20v5H2zM9.5 2h5v5.5h-5zM9.5 16.5h5V22h-5z',
+  'ch-wrap': 'M7 7v3.5h10V7l5 5-5 5v-3.5H7V17l-5-5z',
+  'ch-shape': 'M12 21 3.4 12.4a5.3 5.3 0 0 1 0-7.4 5.3 5.3 0 0 1 7.4 0L12 6.2 13.2 5a5.3 5.3 0 0 1 7.4 0 5.3 5.3 0 0 1 0 7.4z',
+  'ch-mix': 'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z',
   signs: 'M6.5 3 11 11H2zM17.5 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM3 14h7v7H3zM17.5 13l4 4-4 4-4-4z',
 });
 
 // ---------- saved state ----------
 const SET_KEY = 'pipes.settings', PROG_KEY = 'pipes.progress', GAME_KEY = 'pipes.game', DAY_KEY = 'pipes.day';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0, haptic: true, signs: false });
-const progress = load(PROG_KEY, 1, null) || { level: 1, days: {} };
+// progress: ch — the chapter chosen; at — by chapter, the level to play next; done — by chapter, how many are solved;
+// solved — all the levels ever solved; days — the puzzles of the day solved
+const progress = load(PROG_KEY, 1, null) || { days: {} };
+if (!Array.isArray(progress.at)) {   // up to 0.2 there was one path and no chapters: its levels count for the first one
+  const old = Math.max(0, (progress.level | 0) - 1), len = chapterLength(0);
+  progress.at = CHAPTERS.map(() => 1); progress.done = CHAPTERS.map(() => 0);
+  progress.done[0] = Math.min(old, len);
+  progress.at[0] = old < len ? old + 1 : 1;
+  progress.ch = old < len ? 0 : 1;
+  progress.solved = old;
+  delete progress.level;
+}
 const saveSettings = () => save(SET_KEY, settings);
 const saveProgress = () => save(PROG_KEY, progress);
 initAudio(settings);
@@ -31,7 +48,6 @@ initAudio(settings);
 // ---------- levels: made in a worker, kept once made ----------
 const made = new Map(), pending = new Map();
 let worker = null;
-const makeHere = (id) => (id[0] === 'D' ? makeDaily(id.slice(1)) : makeLevel(Number(id.slice(1))));
 // a level that can't be made (the generator gave up) rejects: the game goes back home instead of waiting forever
 function settle(id, level, error = null) {
   const p = pending.get(id);
@@ -39,7 +55,7 @@ function settle(id, level, error = null) {
   if (level) made.set(id, level);
   if (p) { if (level) p.ok(level); else p.no(new Error(error || 'no level')); }
 }
-const makeSafe = (id) => { try { return [makeHere(id), null]; } catch (e) { return [null, String(e)]; } };
+const makeSafe = (id) => { try { return [makeById(id), null]; } catch (e) { return [null, String(e)]; } };
 try {
   worker = new Worker('gen-worker.js', { type: 'module' });
   worker.onmessage = (e) => { const { id, level, ms, error } = e.data; if (perf) perf.event(`gen ${id} ${ms | 0}ms`); settle(id, level, error); };
@@ -66,24 +82,29 @@ function getLevel(id) {
 
 // ---------- the game ----------
 let mode = 'home';   // home | play | won
-let game = null;     // { id, kind: 'path' | 'day', n, key, level, board }
+let game = null;     // { id, kind: 'path' | 'day', ch, n, key, level, board }
 const v = createView();
 v.signs = settings.signs;
 const perf = perfStrip();
 
+// the board left half drawn: one for every chapter and one for the day
+const gameKey = (kind, ch) => (kind === 'path' ? `${GAME_KEY}.${CHAPTERS[ch].id}` : DAY_KEY);
 function storeGame() {
   if (!game) return;
-  save(game.kind === 'path' ? GAME_KEY : DAY_KEY, { id: game.id, gen: GEN_VERSION, state: game.board.save() });
+  save(gameKey(game.kind, game.ch), { id: game.id, gen: GEN_VERSION, state: game.board.save() });
 }
-function storedState(kind, id) {
-  const s = load(kind === 'path' ? GAME_KEY : DAY_KEY, 1, null);
+function storedState(kind, ch, id) {
+  const s = load(gameKey(kind, ch), 1, null);
   return s && s.id === id && s.gen === GEN_VERSION ? s.state : null;
 }
+const chapterName = (ch) => t(`ch.${CHAPTERS[ch].id}`);
+// the level after this one: the next of the chapter, or, at its end, the next chapter from where it was left
+const after = (ch, n) => (n < chapterLength(ch) ? [ch, n + 1] : [ch + 1, progress.at[ch + 1]]);
 
 // Every start and every way home takes a new ticket: a level that arrives after the player went elsewhere is dropped.
 let ticket = 0;
-async function start(kind, n) {
-  const key = kind === 'day' ? dayKey() : null, id = kind === 'day' ? `D${key}` : `L${n}`, mine = ++ticket;
+async function start(kind, ch = 0, n = 1) {
+  const key = kind === 'day' ? dayKey() : null, id = kind === 'day' ? `D${key}` : levelId(ch, n), mine = ++ticket;
   const wait = setTimeout(() => { if (mine === ticket) $('wait').hidden = false; }, 150);
   let level;
   try { level = await getLevel(id); } catch (e) { console.error(e); level = null; }
@@ -91,19 +112,25 @@ async function start(kind, n) {
   if (mine !== ticket) return;
   $('wait').hidden = true;
   if (!level) { goHome(); return; }
-  game = { id, kind, n, key, level, board: new Board(level, storedState(kind, id)) };
+  game = { id, kind, ch, n, key, level, board: new Board(level, storedState(kind, ch, id)) };
+  if (kind === 'path') { progress.ch = ch; progress.at[ch] = n; saveProgress(); }
   mode = 'play';
-  v.clearFx();
+  v.clearFx(); v.touch(performance.now());
   $('home').hidden = true; $('win').hidden = true; $('hud').hidden = false; $('tools').hidden = false;
-  $('title').textContent = kind === 'day' ? t('daily') : t('level', n);
+  $('title').textContent = kind === 'day' ? t('daily') : `${chapterName(ch)} · ${n}`;
+  // a rule still new to the player: one line about it over the board
+  const rules = kind === 'day' ? dailySpec(key).rules : levelSpec(ch, n).rules;
+  const fresh = rules.find((x) => progress.done[CHAPTERS.findIndex((q) => q.id === x)] < 2);
+  $('rule').hidden = !fresh;
+  if (fresh) $('rule').textContent = t(`rule.${fresh}`);
   layoutBoard();
   stats();
-  if (kind === 'path') getLevel(`L${n + 1}`);   // the next one, made while this one is played
+  if (kind === 'path') getLevel(levelId(...after(ch, n)));   // the next one, made while this one is played
   if (game.board.solved()) won(true);
 }
 
 function stats() {
-  const b = game.board, j = `${b.connected()}/${b.k}`, f = `${Math.floor((100 * b.filled()) / b.n)}%`;
+  const b = game.board, j = `${b.connected()}/${b.k}`, f = `${Math.floor((100 * b.filled()) / b.count)}%`;
   $('joinedN').textContent = j; $('filledN').textContent = f;
   $('statJoined').setAttribute('aria-label', `${t('a11y.joined')}: ${j}`);
   $('statFilled').setAttribute('aria-label', `${t('a11y.filled')}: ${f}`);
@@ -116,8 +143,12 @@ function won(again = false) {
   mode = 'won';
   const b = game.board;
   if (game.kind === 'path') {
-    if (game.n >= progress.level) progress.level = game.n + 1;
-    remove(GAME_KEY);
+    const { ch, n } = game;
+    if (!again) progress.solved++;
+    progress.done[ch] = Math.max(progress.done[ch], n);
+    progress.at[ch] = n < chapterLength(ch) ? n + 1 : 1;
+    progress.ch = after(ch, n)[0];
+    remove(gameKey('path', ch));
   } else {
     progress.days[game.key] = { moves: b.moves, hints: b.hints };
     // keep a year of days at most
@@ -125,25 +156,52 @@ function won(again = false) {
     while (keys.length > 366) delete progress.days[keys.shift()];
   }
   saveProgress();
-  if (!again) { sfx.win(); v.win(performance.now()); }
-  $('winWhat').textContent = game.kind === 'day' ? `${t('daily')} · ${dateLabel(game.key)}` : t('level', game.n);
+  $('winWhat').textContent = game.kind === 'day' ? `${t('daily')} · ${dateLabel(game.key)}` : `${chapterName(game.ch)} · ${game.n}${CHAPTERS[game.ch].endless ? '' : ` / ${chapterLength(game.ch)}`}`;
   $('btnNext').setAttribute('aria-label', game.kind === 'day' ? t('a11y.toPath') : t('a11y.next'));
-  setTimeout(() => { if (mode === 'won') { $('win').hidden = false; $('tools').hidden = true; } }, again ? 0 : 1300);
+  if (again) { winCard(); return; }
+  // the water first comes to the last head, then the wave goes over the board, then the card
+  const mine = game, since = performance.now(), last = lastPlace;
+  const wave = () => {
+    if (mode !== 'won' || game !== mine) return;
+    if (v.filling(b) && performance.now() - since < 2500) { setTimeout(wave, 40); return; }
+    sfx.win(); v.win(performance.now(), last);
+    setTimeout(() => { if (mode === 'won' && game === mine) winCard(); }, 1900);
+  };
+  setTimeout(wave, 40);
 }
+function winCard() { $('win').hidden = false; $('tools').hidden = true; }
 
 function goHome() {
   ticket++; $('wait').hidden = true;
   if (game && mode === 'play') { endStroke(); storeGame(); }
   mode = 'home'; game = null; ptr = null; v.finger = null;
   $('hud').hidden = true; $('tools').hidden = true; $('win').hidden = true; $('home').hidden = false;
-  $('homeLevel').textContent = t('level', progress.level);
+  chapterRow();
   const today = dayKey();
   $('dailyWhen').textContent = dateLabel(today);
   $('dailyOk').toggleAttribute('hidden', !progress.days[today]);   // (an SVG element has no .hidden)
+  v.clearFx(); v.touch(performance.now());
   layoutBoard();
-  v.clearFx();
   updateHome();
-  getLevel(`L${progress.level}`);   // ready by the time the button is tapped
+  getLevel(levelId(progress.ch, progress.at[progress.ch]));   // ready by the time the button is tapped
+}
+// the chapters: all open, the chosen one bright, under each how far it is solved
+function chapterRow() {
+  $('chapters').replaceChildren(...CHAPTERS.map((q, ch) => {
+    const b = document.createElement('button'), len = chapterLength(ch), done = progress.done[ch], whole = done >= len;
+    b.className = ch === progress.ch ? 'on' : '';
+    b.setAttribute('aria-label', `${chapterName(ch)}: ${done}${q.endless ? '' : ` / ${len}`}`);
+    b.setAttribute('aria-pressed', String(ch === progress.ch));
+    b.innerHTML = `<i><svg><use href="#i-ch-${q.id}"/></svg></i><span class="num">${whole ? '<svg><use href="#i-check"/></svg>' : q.endless ? done || '∞' : `${done}/${len}`}</span>`;
+    b.addEventListener('click', () => {
+      if (ch === progress.ch) return;
+      progress.ch = ch; saveProgress(); sfx.tap();
+      chapterRow(); v.touch(performance.now()); layoutBoard();
+      getLevel(levelId(ch, progress.at[ch]));
+    });
+    return b;
+  }));
+  $('homeLevel').textContent = `${chapterName(progress.ch)} · ${progress.at[progress.ch]}`;
 }
 const dateLabel = (key) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -153,24 +211,30 @@ const dateLabel = (key) => {
 // ---------- screen ----------
 let c = null;
 const compact = matchMedia('(orientation: landscape) and (max-height: 540px)');
-// the home screen shows a small solved board, between the title and the play button
-let art = null;
+// the home screen shows a small solved board of the chosen chapter, its pipes filling up, between the title and play
+const arts = new Map();
+let artShown = null;
 function homeArt() {
-  if (!art) {
-    const level = makeLevel(1);
-    art = { level, board: new Board(level) };
-    level.solution.forEach((p, i) => { art.board.paths[i] = p.slice(); });
-  }
-  return art;
+  const id = levelId(progress.ch, 1);
+  if (arts.has(id)) return arts.get(id);
+  getLevel(id).then((level) => {
+    const board = new Board(level);
+    level.solution.forEach((p, i) => { board.paths[i] = p.slice(); });
+    arts.set(id, { level, board });
+    if (mode === 'home') layoutBoard();
+  }, () => {});
+  return null;
 }
 function layoutBoard() {
   if (!c) return;
   if (!game) {
-    const r = $('art').getBoundingClientRect(), side = Math.min(r.width * 0.62, r.height - 24, 260);
-    if (mode !== 'home' || side < 70) { v.layout(null, null, c.W, c.H, c.dpr); return; }
-    v.layout(homeArt().level, { x: r.left + (r.width - side) / 2, y: r.top + (r.height - side) / 2, w: side, h: side }, c.W, c.H, c.dpr);
+    const r = $('art').getBoundingClientRect(), side = Math.min(r.width * 0.72, r.height - 20, 300), art = mode === 'home' && side >= 70 ? homeArt() : null;
+    if (!art) { artShown = null; v.layout(null, null, c.W, c.H, c.dpr); return; }
+    v.layout(art.level, { x: r.left + (r.width - side) / 2, y: r.top + (r.height - side) / 2, w: side, h: side }, c.W, c.H, c.dpr);
+    if (artShown !== art) { artShown = art; v.pour(); }
     return;
   }
+  artShown = null;
   const ins = screen.insets, hud = $('hud').getBoundingClientRect();
   // the tools are hidden under the win card: their place is measured with them shown for a moment (no paint between)
   const hidden = $('tools').hidden;
@@ -199,12 +263,13 @@ initShell({
 loop((dt, t) => {
   if (!perfOn && !v.busy(t)) return;   // a still board is not drawn again
   const t0 = performance.now();
-  v.draw(c.ctx, game ? game.board : v.level ? homeArt().board : null, t);
+  v.draw(c.ctx, game ? game.board : artShown ? artShown.board : null, t);
   if (perf) { perf.frame(t, performance.now() - t0); perf.draw(c.ctx, c.W, c.H, c.dpr, 'v' + VERSION); }
 });
 
 // ---------- the finger ----------
-let ptr = null, joinedNow = new Set();
+let ptr = null, joinedNow = new Set(), lastPlace = 0;   // lastPlace: where the last pipe was joined
+v.onArrive = () => { if (mode !== 'home') sfx.arrive(); };
 function bindCanvas(cv) {
   cv.addEventListener('pointerdown', down);
   cv.addEventListener('pointermove', moveTo);
@@ -213,38 +278,48 @@ function bindCanvas(cv) {
   cv.addEventListener('lostpointercapture', up);
 }
 function down(e) {
+  if (mode === 'won' && $('win').hidden && !v.filling(game.board)) { winCard(); return; }   // in a hurry
   if (mode !== 'play' || ptr !== null || anySheetOpen()) return;
+  v.touch(performance.now());
   const cell = v.cellAt(e.clientX, e.clientY);
-  if (cell < 0 || !game.board.begin(cell)) return;
+  if (cell < 0 || !game.board.begin(game.board.placeAt(cell))) return;
   ptr = e.pointerId; joinedNow = new Set();
   try { e.target.setPointerCapture(ptr); } catch { /* */ }
   v.finger = [e.clientX, e.clientY]; v.dirty = true;
   sfx.tap();
 }
+// one step of the pipe, with its sound; false — the rules refuse it
+function stepTo(c, place) {
+  const b = game.board, before = b.filled(), what = place < 0 ? null : b.move(place);
+  if (!what) return false;
+  const len = b.paths[c].length;
+  if (what === 'grow') { sfx.grow(len); if (b.filled() < before + 1) sfx.cut(); }
+  else if (what === 'back') sfx.back();
+  else if (what === 'join') { sfx.join(len); lastPlace = place; joinedNow.add(c); }
+  return true;
+}
 // Walk the pipe towards the finger cell by cell (a fast finger skips cells): along the longer way first, the other
-// way when that one is shut. A step the rules refuse ends the walk.
+// way when that one is shut. A step the rules refuse ends the walk. A finger that goes on out over an open edge takes
+// the pipe round to the other side, and the stroke ends there: the finger is not where the pipe is any more.
 function moveTo(e) {
   if (e.pointerId !== ptr || !game) return;
-  v.finger = [e.clientX, e.clientY]; v.dirty = true;
-  const b = game.board, target = v.cellAt(e.clientX, e.clientY, true), [tc, tr] = v.colRow(target);
+  v.finger = [e.clientX, e.clientY]; v.touch(performance.now());
+  const b = game.board, topo = b.topo, target = v.cellAt(e.clientX, e.clientY, true), [tc, tr] = v.colRow(target);
   for (let guard = 0; guard < 60; guard++) {
     const h = b.head();
-    if (!h || h.cell === target) break;
+    if (!h || topo.cell[h.cell] === target) break;
     const [hc, hr] = v.colRow(h.cell), dc = Math.sign(tc - hc), dr = Math.sign(tr - hr);
-    const tries = Math.abs(tc - hc) >= Math.abs(tr - hr) ? [[dc, 0], [0, dr]] : [[0, dr], [dc, 0]];
-    let stepped = false;
-    for (const [sc, sr] of tries) {
-      if (!sc && !sr) continue;
-      const before = b.filled(), what = b.move(v.cellOf(hc + sc, hr + sr));
-      if (!what) continue;
-      stepped = true;
-      const len = b.paths[h.c].length;
-      if (what === 'grow') { sfx.grow(len); if (b.filled() < before + 1) sfx.cut(); }
-      else if (what === 'back') sfx.back();
-      else if (what === 'join') { sfx.join(len); v.pulse(h.c, performance.now()); joinedNow.add(h.c); }
-      break;
+    const ways = Math.abs(tc - hc) >= Math.abs(tr - hr) ? [[dc, 0], [0, dr]] : [[0, dr], [dc, 0]];
+    if (!ways.some(([sc, sr]) => (sc || sr) && stepTo(h.c, topo.step(h.cell, v.boardDir(sc ? 1 - sc : 2 - sr))))) break;
+  }
+  const h = b.head(), out = v.outside(e.clientX, e.clientY);
+  if (h && out >= 0 && topo.cell[h.cell] === target) {
+    const d = v.boardDir(out);
+    if (topo.overEdge(h.cell, d) && stepTo(h.c, topo.step(h.cell, d))) {
+      sfx.through(); v.ping(h.c, b.head().cell, performance.now());
+      up(e);
+      return;
     }
-    if (!stepped) break;
   }
   stats();
 }
@@ -258,7 +333,7 @@ function up(e) {
   const r = endStroke();
   if (!r) return;
   if (r.changed) {
-    for (const col of r.joined) if (!joinedNow.has(col)) { sfx.join(game.board.paths[col].length); v.pulse(col, performance.now()); }
+    for (const col of r.joined) if (!joinedNow.has(col)) { sfx.join(game.board.paths[col].length); lastPlace = game.board.paths[col][game.board.paths[col].length - 1]; }
     storeGame();
   }
   stats();
@@ -272,13 +347,15 @@ on('btnHint', () => {
   if (mode !== 'play') return;
   const col = game.board.hint();
   if (col < 0) return;
-  sfx.hint(); v.flash(col, performance.now()); storeGame(); stats();
+  sfx.hint(); v.touch(performance.now()); v.flash(col, performance.now()); sfx.join(game.board.paths[col].length);
+  lastPlace = game.board.paths[col][game.board.paths[col].length - 1]; storeGame(); stats();
   if (game.board.solved()) won();
 });
 on('btnHome', goHome);
 on('btnWinHome', goHome);
-on('btnNext', () => start('path', game.kind === 'day' ? progress.level : game.n + 1));
-on('btnPlay', () => start('path', progress.level));
+const goOn = () => start('path', progress.ch, progress.at[progress.ch]);
+on('btnNext', goOn);
+on('btnPlay', goOn);
 on('btnDaily', () => start('day'));
 
 // ---------- sheets ----------

@@ -1,51 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { generate, countSolutions, makeLevel, makeDaily, LADDER, levelSpec, rng, neighbours, GEN_VERSION } from '../public/gen.js';
+import { generate, countSolutions, makeLevel, makeDaily, makeById, CHAPTERS, chapterLength, dailySpec, levelSpec, roundTrips, rng, GEN_VERSION, MAX_COLORS } from '../public/gen.js';
+import { makeTopo } from '../public/topo.js';
 
-const print = (l) => crypto.createHash('sha256').update(JSON.stringify([l.w, l.h, l.ends, l.solution])).digest('hex').slice(0, 12);
+const print = (l) => crypto.createHash('sha256').update(JSON.stringify([l.w, l.h, l.holes, l.walls, l.bridges, l.wrapRows, l.wrapCols, l.ends, l.solution])).digest('hex').slice(0, 12);
 
 // A level is the same on every device. A change of these means every saved game and every puzzle of the day changes:
 // bump GEN_VERSION and write the new fingerprints here.
-test('levels: the same seed makes the same level (fingerprints of GEN_VERSION 1)', () => {
-  assert.equal(GEN_VERSION, 1);
-  const got = { 1: print(makeLevel(1)), 25: print(makeLevel(25)), 77: print(makeLevel(77)), 160: print(makeLevel(160)), day: print(makeDaily('2026-12-01')) };
+test('levels: the same seed makes the same level (fingerprints of GEN_VERSION 2)', () => {
+  assert.equal(GEN_VERSION, 2);
+  const got = Object.fromEntries(CHAPTERS.map((c, ch) => [c.id, print(makeLevel(ch, 7))]));
+  got.day = print(makeDaily('2026-12-01'));
   assert.deepEqual(got, FINGERPRINTS);
-  assert.deepEqual(makeLevel(42), makeLevel(42));
+  assert.deepEqual(makeById('Lbridge-4'), makeLevel(2, 4));
 });
 
-function checkLevel(l, spec) {
-  const n = l.w * l.h, seen = new Int8Array(n);
-  assert.ok(l.ends.length >= spec.colors[0] && l.ends.length <= spec.colors[1], `colours ${l.ends.length}`);
+function checkLevel(l, rules, name) {
+  const topo = makeTopo(l), seen = new Int8Array(topo.size);
+  assert.ok(l.ends.length >= 3 && l.ends.length <= MAX_COLORS, `${name}: colours ${l.ends.length}`);
   l.solution.forEach((p, c) => {
     const [a, b] = l.ends[c];
     assert.equal(p[0], a); assert.equal(p[p.length - 1], b);
-    assert.ok(p.length >= 3, 'a pipe of at least 3 cells');
+    assert.ok(p.length >= 3, `${name}: a pipe of at least 3 cells`);
+    for (const e of [a, b]) assert.ok(!topo.isBridge(e), `${name}: a valve on a bridge`);
     for (let i = 0; i < p.length; i++) {
-      assert.equal(seen[p[i]], 0, 'a cell in two pipes'); seen[p[i]] = 1;
-      if (i) assert.ok(neighbours(l.w, l.h)[p[i - 1]].includes(p[i]), 'a pipe steps to neighbours');
+      assert.equal(seen[p[i]], 0, `${name}: a place in two pipes`); seen[p[i]] = 1;
+      if (i) assert.ok(topo.nb[p[i - 1]].includes(p[i]), `${name}: a pipe steps to neighbours`);
     }
-    assert.ok(!neighbours(l.w, l.h)[a].includes(b), 'the valves of a pair are not side by side');
+    assert.ok(!topo.nb[a].includes(b), `${name}: the valves of a pair are side by side`);
   });
-  assert.ok(seen.every((x) => x === 1), 'the pipes fill the board');
-  const r = countSolutions(l.w, l.h, l.ends, 2, 1e7);
+  assert.equal(seen.reduce((a, b) => a + b), topo.count, `${name}: the pipes fill the board`);
+  const has = { wall: (l.walls || []).length, bridge: (l.bridges || []).length, wrap: roundTrips(topo, l.solution), shape: (l.holes || []).length };
+  for (const k of Object.keys(has)) assert.equal(has[k] > 0, rules.includes(k), `${name}: ${k}`);
+  const r = countSolutions(topo, l.ends, 2, 1e7);
   assert.equal(r.out, false);
-  assert.equal(r.found, 1, 'exactly one solution');
+  assert.equal(r.found, 1, `${name}: exactly one solution`);
 }
 
-test('levels: every step of the path makes valid levels with exactly one solution', () => {
-  let from = 1;
-  for (const s of LADDER) {
-    for (const n of [from, from + 3, from + 7]) checkLevel(makeLevel(n), levelSpec(n));
-    from = s.upTo + 1;
-    if (from > 400) break;
-  }
-  checkLevel(makeDaily('2026-11-27'), { colors: [7, 9] });
+CHAPTERS.forEach((c, ch) => test(`levels: chapter ${c.id} — every level is valid and has one solution`, () => {
+  for (let n = 1; n <= Math.min(24, chapterLength(ch)); n++) checkLevel(makeLevel(ch, n), levelSpec(ch, n).rules, `${c.id} ${n}`);
+}));
+test('levels: two weeks of puzzles of the day', () => {
+  for (let d = 1; d <= 14; d++) { const key = `2026-12-${String(d).padStart(2, '0')}`; checkLevel(makeDaily(key), dailySpec(key).rules, key); }
 });
 
 // all solutions by plain search, for small boards: every pipe in turn, every simple path between its valves
-function brute(w, h, ends, limit = 1e9) {
-  const nb = neighbours(w, h), n = w * h, used = new Int8Array(n), valve = new Int16Array(n).fill(-1);
+function brute(topo, ends, limit = 1e9) {
+  const nb = topo.nb, n = topo.size, used = new Int8Array(n), valve = new Int16Array(n).fill(-1);
   ends.forEach(([a, b], c) => { valve[a] = c; valve[b] = c; });
   let found = 0;
   const walk = (c, at) => {
@@ -56,30 +58,35 @@ function brute(w, h, ends, limit = 1e9) {
       used[d] = 1; walk(c, d); used[d] = 0;
     }
   };
-  const next = (c) => { if (c === ends.length) { if (used.every((x) => x)) found++; return; } used[ends[c][0]] = 1; walk(c, ends[c][0]); used[ends[c][0]] = 0; };
+  const next = (c) => { if (c === ends.length) { if (topo.order.every((x) => used[x])) found++; return; } used[ends[c][0]] = 1; walk(c, ends[c][0]); used[ends[c][0]] = 0; };
   for (const [a, b] of ends) { used[a] = 0; used[b] = 0; }
   next(0);
   return found;
 }
 
-test('solver: counts the same as plain search on small boards', () => {
-  const rnd = rng(7);
-  let checked = 0, unique = 0;
-  for (let t = 0; t < 300; t++) {
-    const w = 3 + ((rnd() * 2) | 0), h = 3 + ((rnd() * 2) | 0), n = w * h, k = 2 + ((rnd() * 2) | 0);
-    const cells = Array.from({ length: n }, (_, i) => i).sort(() => rnd() - 0.5).slice(0, 2 * k);
+test('solver: counts the same as plain search on small boards of every kind', () => {
+  const rnd = rng(7), some = (list, k) => list.slice().sort(() => rnd() - 0.5).slice(0, k), kinds = { plain: 0, holes: 0, walls: 0, bridges: 0, wrapRows: 0, wrapCols: 0 };
+  let unique = 0;
+  for (let t = 0; t < 600; t++) {
+    const kind = Object.keys(kinds)[t % 6], w = 3 + ((rnd() * 2) | 0), h = 3 + ((rnd() * 2) | 0), n = w * h, k = 2 + ((rnd() * 2) | 0), f = {};
+    const all = Array.from({ length: n }, (_, i) => i);
+    if (kind === 'holes') f.holes = some(all, 2);
+    if (kind === 'walls') f.walls = some(all.filter((c) => c % w < w - 1), 2).map((c) => [c, c + 1]);
+    if (kind === 'bridges') f.bridges = some(all.filter((c) => c % w > 0 && c % w < w - 1 && c >= w && c < n - w), 1);
+    if (kind === 'wrapRows') f.wrapRows = [(rnd() * h) | 0];
+    if (kind === 'wrapCols') f.wrapCols = [(rnd() * w) | 0];
+    const topo = makeTopo({ w, h, ...f }), cells = some(topo.order.filter((c) => !topo.isBridge(c)), 2 * k);
     const ends = Array.from({ length: k }, (_, c) => [cells[2 * c], cells[2 * c + 1]]);
-    const want = brute(w, h, ends);
-    const got = countSolutions(w, h, ends, 1000, 1e7).found;
-    assert.equal(got, want, `${w}x${h} ${JSON.stringify(ends)}`);
-    checked++; if (want === 1) unique++;
+    const want = brute(topo, ends);
+    assert.equal(countSolutions(topo, ends, 1000, 1e7).found, want, `${w}x${h} ${JSON.stringify(f)} ${JSON.stringify(ends)}`);
+    if (want) kinds[kind]++;
+    if (want === 1) unique++;
   }
-  assert.ok(checked === 300 && unique > 5);
+  assert.ok(unique > 10 && Object.values(kinds).every((x) => x > 0), JSON.stringify(kinds));
 });
 
-test('generator: a level is found for the hardest step in a few tries', () => {
-  const s = LADDER[LADDER.length - 1];
-  for (let seed = 1; seed <= 5; seed++) assert.ok(generate({ w: s.w, h: s.h, colors: s.colors, seed }).tries <= 12);
+test('generator: the biggest boards are found in a few tries', () => {
+  for (let seed = 1; seed <= 4; seed++) assert.ok(generate({ ...levelSpec(5, 6), seed }).tries <= 40);
 });
 
-const FINGERPRINTS = {"1":"d9e7b828e1a0","25":"c82cc6763e83","77":"f62558e63cb7","160":"af46ab5d0e46","day":"07613206f5d3"};
+const FINGERPRINTS = {"plain":"e40e1b98e976","wall":"56d11096f2e0","bridge":"57e4ab2ae40c","wrap":"60b0316d0a5a","shape":"3192e2e09c86","mix":"3e26617c7410","day":"9bebce14e5e5"};

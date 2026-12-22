@@ -8,12 +8,17 @@
 //   another colour there is cut. A pipe cut while drawing grows back if the drawn pipe leaves its cells again
 //   (everybody is measured against the board as it was when the finger came down).
 // - end(): the stroke becomes one step for undo, if it changed anything.
+//
+// Cells here are places of the board's graph (topo.js): walls, holes, bridges and edges that lead round are all in it.
+import { makeTopo } from './topo.js';
+
 export const UNDO_MAX = 200;
 
 export class Board {
   constructor(level, state = null) {
     const { w, h, ends, solution } = level;
-    Object.assign(this, { w, h, n: w * h, ends, solution, k: ends.length });
+    const topo = makeTopo(level);
+    Object.assign(this, { w, h, topo, n: topo.size, count: topo.count, ends, solution, k: ends.length });
     this.valve = new Int16Array(this.n).fill(-1);   // cell → colour of its valve, or -1
     ends.forEach(([a, b], c) => { this.valve[a] = c; this.valve[b] = c; });
     this.paths = ends.map(() => []);
@@ -37,10 +42,16 @@ export class Board {
   }
   connected() { let n = 0; for (let c = 0; c < this.k; c++) if (this.complete(c)) n++; return n; }
   filled() { return this.paths.reduce((s, p) => s + p.length, 0); }
-  solved() { return this.connected() === this.k && this.filled() === this.n; }
-  adjacent(a, b) {
-    const ax = a % this.w, bx = b % this.w;
-    return (Math.abs(a - b) === 1 && ((a / this.w) | 0) === ((b / this.w) | 0)) || (Math.abs(a - b) === this.w && ax === bx);
+  solved() { return this.connected() === this.k && this.filled() === this.count; }
+  adjacent(a, b) { return this.topo.nb[a].includes(b); }
+
+  // the place a finger on this cell means: on a bridge, the way that has a pipe's end on it, or else any pipe
+  placeAt(cell) {
+    const u = this.topo.under[cell];
+    if (u < 0) return cell;
+    const own = this.owner(), isEnd = (x) => own[x] >= 0 && this.paths[own[x]][this.paths[own[x]].length - 1] === x;
+    if (isEnd(u) || (own[cell] < 0 && own[u] >= 0)) return u;
+    return cell;
   }
 
   // ---------- drawing ----------

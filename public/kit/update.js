@@ -52,6 +52,12 @@ export function initUpdate({ button = null, idle = () => true, script = 'sw.js' 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && opts.idle()) check(); });
 }
 
+// a new version has taken over or the button was tapped: the page reloads soon (a game starting a new round from
+// somewhere else than home can reload instead, as home() does)
+export const updateWanted = () => wanted || asked;
+// ask for a new version now, whenever the last check was (for test scripts)
+export function checkNow() { checkedAt = -Infinity; check(); }
+
 // the game is on its way to the home screen: a version that took over meanwhile reloads now, otherwise ask for one
 export function home() {
   if (wanted) { location.reload(); return; }

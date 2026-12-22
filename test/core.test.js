@@ -65,7 +65,7 @@ test('drawing: a stroke from the middle of a pipe cuts it back there; a lone val
 });
 
 test('a whole level: the solution solves it, the hint lays pipes until it is solved', () => {
-  for (const level of [makeLevel(3), makeLevel(70), makeDaily('2026-11-27')]) {
+  for (const level of [makeLevel(0, 3), makeLevel(0, 70), makeDaily('2026-11-27')]) {
     const b = new Board(level);
     for (const p of level.solution) draw(b, p);
     assert.ok(b.solved(), level.id);
@@ -78,7 +78,7 @@ test('a whole level: the solution solves it, the hint lays pipes until it is sol
 });
 
 test('a hint cuts what is in its way and is one undo step', () => {
-  const level = makeLevel(12), b = new Board(level);
+  const level = makeLevel(0, 12), b = new Board(level);
   const s1 = level.solution[1];
   draw(b, level.solution[0]);
   // a wrong pipe for colour 1 through cells of colour 0's solution is impossible to keep: the hint for 1 replaces it
@@ -91,7 +91,7 @@ test('a hint cuts what is in its way and is one undo step', () => {
 });
 
 test('start over, save and load', () => {
-  const level = makeLevel(5), b = new Board(level);
+  const level = makeLevel(0, 5), b = new Board(level);
   draw(b, level.solution[0]); draw(b, level.solution[1]);
   const s = JSON.parse(JSON.stringify(b.save()));
   const c = new Board(level, s);
@@ -104,4 +104,42 @@ test('start over, save and load', () => {
   assert.equal(c.connected(), 1);
   const bad = new Board(level, { paths: [[999]] });
   assert.equal(bad.filled(), 0, 'a broken save is ignored');
+});
+
+// ---------- the rules of the later chapters ----------
+const lay = (b, cells) => { b.begin(b.placeAt(cells[0])); const got = cells.slice(1).map((x) => b.move(x)); return [got, b.end()]; };
+
+test('walls: a pipe does not pass between two cells with a wall', () => {
+  const b = new Board({ w: 3, h: 3, walls: [[0, 1]], ends: [[0, 2]], solution: [[0, 3, 4, 1, 2]] });
+  assert.deepEqual(lay(b, [0, 1])[0], [null]);
+  assert.deepEqual(lay(b, [0, 3, 4, 1, 2])[0], ['grow', 'grow', 'grow', 'join']);
+});
+
+test('bridges: two pipes cross, neither turns on it, and the board is full only with both', () => {
+  // 3×3 with a bridge in the middle: place 4 is the way across, 9 the way down
+  const b = new Board({ w: 3, h: 3, holes: [0, 2, 6, 8], bridges: [4], ends: [[1, 7], [3, 5]], solution: [[1, 9, 7], [3, 4, 5]] });
+  assert.equal(b.topo.step(1, 1), 9); assert.equal(b.topo.step(3, 0), 4);
+  assert.equal(lay(b, [3, 4, 5])[1].solved, false);
+  assert.equal(b.connected(), 1);
+  b.begin(1); assert.equal(b.move(9), 'grow'); assert.equal(b.move(3), null, 'no turn on a bridge'); b.end();
+  assert.equal(b.connected(), 1, 'the pipe under the bridge did not cut the one on it');
+  assert.equal(b.placeAt(4), 9, 'a finger on the bridge takes up the pipe that ends there');
+  b.begin(b.placeAt(4)); assert.equal(b.move(7), 'join');
+  assert.equal(b.end().solved, true);
+});
+
+test('edges that lead round: out on the right, in on the left, and back the same way', () => {
+  const b = new Board({ w: 4, h: 2, wrapRows: [0], ends: [[1, 2]], solution: [[1, 0, 3, 2]] });
+  b.begin(1); b.move(0);
+  assert.equal(b.topo.overEdge(0, 2), true); assert.equal(b.topo.step(0, 2), 3);
+  assert.equal(b.move(3), 'grow'); assert.equal(b.move(0), 'back'); assert.equal(b.move(3), 'grow'); assert.equal(b.move(2), 'join');
+  assert.equal(b.topo.step(4, 2), -1, 'the other row stays shut');
+});
+
+test('shapes: a hole is no place for a pipe and need not be filled', () => {
+  const b = new Board({ w: 3, h: 3, holes: [4], ends: [[0, 3]], solution: [[0, 1, 2, 5, 8, 7, 6, 3]] });
+  b.begin(1); assert.equal(b.drag, null);
+  assert.deepEqual(lay(b, [0, 1, 4])[0], ['grow', null]);
+  b.hint();
+  assert.equal(b.solved(), true);
 });

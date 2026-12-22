@@ -12,46 +12,47 @@ timers, no lives, works offline (PWA). Site: `https://pipes.games.bubas.cc`.
   solution whole. Hints are unlimited and leave no mark.
 - The board is solved when every pair is joined and no cell is empty. The bar shows how many pipes are joined and how
   much of the board is filled.
-- **The path**: levels one after another, 5×5 with 4–5 colours at the start up to 9×12 with 11–13 colours from level
-  151 on (`LADDER` in `public/gen.js`). The game goes on from the first level not solved yet.
-- **The puzzle of the day**: 7×9, the same for everybody on that calendar day (the device's date); solved days are
+- **Chapters**, all open from the start, 15 levels each (`CHAPTERS` in `public/gen.js`): plain boards; **walls** no pipe
+  passes; **bridges**, where two pipes cross; **portals** — rows and columns whose ends are joined, out over one edge
+  and in over the other (the stroke ends there, the pipe is drawn on from the other side); boards of unusual
+  **shapes**; and the last one, without end, mixes the rules. In a chapter the levels go in waves: harder, then an easy
+  one to rest on. The first levels of a new rule say it in one line over the board.
+- No timers, lives or stars for a tidy solution (the owner's decision).
+- **The puzzle of the day**: 7×9, each day another rule, the same for everybody on that calendar day (the device's date); solved days are
   marked on the home screen.
-- A board half drawn is kept on the device (the path's and the day's apart) and comes back after a reload.
+- A board half drawn is kept on the device (one for every chapter and one for the day) and comes back after a reload.
 - Settings: volume, vibration (Android), signs on the valves (shapes in addition to colours, for when colours are
   hard to tell apart).
 - The look: a plain dark sheet, dots for empty cells, one-colour pipes; the valves are round heads that sleep until their
-  pair is joined. Kept quiet on purpose.
+  pair is joined. A pipe being laid is a hollow tube; joined, water runs through it from one head to the other and wakes
+  it; the last one sends a wave through the whole board. The sheet stays quiet on purpose: what lives is the water. It
+  comes to rest 14 s after the last touch, to spare the battery.
 
 ## Levels
 
-Levels are made on the device, from the level's number (or the date): nothing is downloaded and there is no end. How
-(`public/gen.js`): the board is covered with pipes by random moves, the layout is polished until no pipe runs alongside
-itself, and the solver keeps it only if the valves alone have exactly one solution. A seeded generator and step
-counts, never time: one number makes the same level on every device. The pipes of the layout are the solution, which
-the hint shows.
+Levels are made on the device, from the chapter and the level's number (or the date): nothing is downloaded and there is
+no end. A board is a graph (`public/topo.js`): walls take links out, open edges add them, a bridge is two places in one
+cell — the rules, the generator and the solver know nothing else. How a level is made (`public/gen.js`): the board gets
+the features of its rule, is covered with pipes by random moves, the layout is polished until no pipe runs alongside
+itself, and the solver keeps it only if the valves alone have exactly one solution. A hard level is the hardest of three
+for the solver. A seeded generator and step counts, never time: one number makes the same level on every device. The
+pipes of the layout are the solution, which the hint shows.
 
 Any change of the generator changes every level: bump `GEN_VERSION` (a saved board of another version starts afresh)
-and rewrite the fingerprints in `test/gen.test.js`. `node tools/levels.mjs` prints, step by step, how long a level
-takes to make, its colours and how hard the solver works:
-
-| Levels | Board | Colours | Time to make (claude-vm, p50 / max) |
-|---|---|---|---|
-| 1–10 | 5×5 | 5 | 4 / 12 ms |
-| 11–30 | 6×6 | 5–6 | 6 / 13 ms |
-| 31–60 | 6×8 | 7–8 | 9 / 22 ms |
-| 61–100 | 7×9 | 8–9 | 15 / 115 ms |
-| 101–150 | 8×10 | 9–11 | 32 / 209 ms |
-| 151– | 9×12 | 12–13 | 90 / 378 ms |
-| day | 7×9 | 8–9 | 15 / 99 ms |
+and rewrite the fingerprints in `test/gen.test.js`. `node tools/levels.mjs` prints, chapter by chapter, how long a level
+takes to make, its colours and how hard the solver works: half are made within 30 ms, the slowest in half a second
+(paseo-vm).
 
 In the page levels are made in a worker (`public/gen-worker.js`), the next one while the current one is played.
 
 ## Layout
 
+- `public/topo.js` — the shape of a board as a graph: walls, holes, bridges, edges that lead round.
 - `public/core.js` — the rules of a board: drawing, cutting, undo, hint, the win. No DOM, runs in the tests.
-- `public/gen.js` — the generator, the solver, the path and the day. No DOM.
-- `public/view.js` — drawing on the canvas: colours, signs, the heads waking up, the win.
-- `public/client.js` — screens, the finger, saving; `public/sounds.js` — sounds made of the kit's notes.
+- `public/gen.js` — the generator, the solver, the chapters and the day. No DOM.
+- `public/view.js` — drawing on the canvas: colours, signs, the water, the heads waking up, the win.
+- `public/client.js` — screens, the finger, saving; `public/sounds.js` — the water's recordings
+  (`public/sfx/`) and the kit's notes.
 - `public/lang/*.js` — the game's words in 13 languages; `public/kit/` — the shell from
   [game-kit](https://github.com/zxibizz/game-kit) (screen, sound, updates, languages, settings). **Not edited here.**
 - `server/` — Node 22 without dependencies: static files and `/healthz`.

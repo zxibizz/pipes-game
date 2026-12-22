@@ -9,7 +9,12 @@ export const on = (id, fn) => $(id).addEventListener('click', fn);
 
 // Sheets open one over another; Escape and a tap beside the card close the top one (unless it is `modal`).
 const stack = [];
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && stack.length && !stack[stack.length - 1].modal) stack[stack.length - 1].close(); });
+// (the key is the sheet's alone: a game's own keydown listener, added later, does not see it)
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !stack.length || stack[stack.length - 1].modal) return;
+  stack[stack.length - 1].close();
+  e.preventDefault(); e.stopImmediatePropagation();
+});
 
 export function sheet(id, { label = '', modal = false, onClose = () => {}, cls = '' } = {}) {
   const el = document.createElement('section');
@@ -34,6 +39,12 @@ export function sheet(id, { label = '', modal = false, onClose = () => {}, cls =
   return s;
 }
 export const anySheetOpen = () => stack.length > 0;
+// close the top sheet (a game's own key for "back"); false when none is open
+export function closeTopSheet() {
+  if (!stack.length) return false;
+  stack[stack.length - 1].close();
+  return true;
+}
 
 // a round "done" button for the bottom of a card
 export function doneButton(onClick) {
@@ -44,13 +55,15 @@ export function doneButton(onClick) {
 }
 
 // The language sheet: the device's language across the top, then every language by its own name. A pick reloads
-// the page (every text is put in at startup); beforeReload() — the game saves what it must first.
-export function langSheet({ beforeReload = () => {}, drop = [] } = {}) {
+// the page (every text is put in at startup); beforeReload() — the game saves what it must first; words: false — the
+// device's language as the globe and its name only, for a game with no words in its interface.
+export function langSheet({ beforeReload = () => {}, drop = [], words = true } = {}) {
   const s = sheet('kitLangs', { label: t('lang.title'), cls: 'langs-sheet' });
   const list = document.createElement('div');
   list.className = 'langs';
   s.card.append(list, doneButton(() => s.close()));
-  const opt = (code, html, isOn, cls = '') => `<button class="${cls}${isOn ? ' on' : ''}" data-lang="${code}" aria-pressed="${isOn}">${html}</button>`;
+  // (lang= on each: the name is drawn with the fonts of its own script)
+  const opt = (code, html, isOn, cls = '') => `<button class="${cls}${isOn ? ' on' : ''}" data-lang="${code}"${code ? ` lang="${code}"` : ''} aria-pressed="${isOn}">${html}</button>`;
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lang]');
     if (!b) return;
@@ -61,7 +74,8 @@ export function langSheet({ beforeReload = () => {}, drop = [] } = {}) {
   return {
     sheet: s,
     open() {
-      list.innerHTML = opt('', `${icon('globe')}<span>${t('lang.auto')} · ${LANGS[deviceLang]['lang.name']}</span>`, !pinned, 'auto') +
+      const auto = words ? `${t('lang.auto')} · ${LANGS[deviceLang]['lang.name']}` : LANGS[deviceLang]['lang.name'];
+      list.innerHTML = opt('', `${icon('globe')}<span>${auto}</span>`, !pinned, 'auto') +
         LANG_ORDER.map((c) => opt(c, LANGS[c]['lang.name'], !!pinned && c === lang)).join('');
       s.show();
     },
@@ -90,7 +104,9 @@ export function settingsSheet(settings, { save = () => {}, music = false, rows =
   };
   s.card.append(slider('vol', 'vol', t('kit.volume')));
   if (music) s.card.append(slider('music', 'music', t('kit.music')));
-  if (canHaptic()) s.card.append(switchRow('vibe', t('kit.vibration'), () => settings.haptic, (v) => { settings.haptic = v; save(); }));
+  // (where the web can vibrate: decided at every opening, the primary pointer of a tablet may change)
+  const vibe = switchRow('vibe', t('kit.vibration'), () => settings.haptic, (v) => { settings.haptic = v; save(); });
+  s.card.append(vibe);
   for (const r of rows) s.card.append(typeof r === 'function' ? r() : r);
   s.card.append(doneButton(() => s.close()));
   return {
@@ -98,6 +114,7 @@ export function settingsSheet(settings, { save = () => {}, music = false, rows =
     open() {
       // the values may have changed meanwhile
       for (const input of s.card.querySelectorAll('input[data-key]')) input.value = String(Math.round(settings[input.dataset.key] * 100));
+      vibe.hidden = !canHaptic();
       for (const sw of s.card.querySelectorAll('.sw')) sw.sync();
       s.show();
     },
@@ -120,7 +137,7 @@ export function switchRow(ic, label, get, set) {
 // a small version label in a corner of the home screen (kept tappable for a developer's secret, if the game wants)
 export function versionLabel(host, version) {
   const v = document.createElement('div');
-  v.className = 'ver'; v.textContent = 'v' + version;
+  v.className = 'ver'; v.textContent = 'v' + version; v.dataset.tap = '';
   host.append(v);
   return v;
 }

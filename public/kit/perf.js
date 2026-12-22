@@ -11,10 +11,13 @@ export function perfStrip() {
   let evs = [], prev = null;
   return {
     // something worth seeing next to a slow frame ('land', 'gen 12ms'…)
-    event(e) { evs.push(e); },
-    // after the frame: t — its timestamp, work — the script's milliseconds in it
-    frame(t, work) {
-      log.push({ gap: prev == null ? 0 : t - prev, work, evs, at: t });
+    event(...e) { evs.push(...e); },
+    // the whole log, for a game's own uses (a test bot flag, say)
+    log,
+    // after the frame: t — its timestamp, work — the script's milliseconds in it; extra — the game's own fields for
+    // its scripts (say, { upd, drw })
+    frame(t, work, extra = null) {
+      log.push({ gap: prev == null ? 0 : t - prev, work, evs, at: t, ...extra });
       if (log.length > 3600) log.splice(0, 600);
       evs = []; prev = t;
     },

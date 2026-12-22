@@ -102,6 +102,13 @@ function ensure() {   // only from gestures
 
 // for test scripts: the nodes the sound goes through
 export const audioTap = () => ({ actx, master, busComp, fxOut });
+// For a game's own long-running sounds (a hum, a wind): the context when sound can play now (null otherwise), the bus
+// the effects go into, the shared looping noise and the master level (squared volume). Nodes made on a context die
+// with it: rebuild them in initAudio's onContext.
+export const live = () => (canSound() ? actx : null);
+export const fxBus = () => out();
+export const noiseBuffer = () => noise();
+export const level = () => gainOf();
 
 // settings: the game's settings object; tracks: ids of the music files (public/music/<id>.mp3), none — no music;
 // onContext(ctx): called for every new audio context (a game with its own long-running nodes rebuilds them there)
@@ -117,6 +124,21 @@ export function initAudio(settings, { tracks = [], onContext = () => {} } = {}) 
     } else { wake(); musicPlay(); }
   });
   window.addEventListener('online', () => { music.miss.clear(); music.retryAt = 0; });
+}
+
+// A new list of tracks: the game is somewhere else now (a world of its own, say). The track playing goes on if the new
+// list has it too; otherwise it keeps playing until one of the new list is fetched and decoded, and fades into it. A
+// track on its way that the new list does not have is dropped. With no music playing, the next gesture starts the new
+// list.
+export function setTracks(tracks) {
+  if (tracks.length === music.list.length && tracks.every((id, i) => id === music.list[i])) return;
+  music.list = tracks.slice();
+  if (music.loading && !music.list.includes(music.want)) music.loading = 0;
+  if (music.id && music.list.includes(music.id)) return;
+  if (music.loading) return;   // one of the new list is on its way already
+  if (music.src && musicOn() && !document.hidden) { musicNext(); return; }
+  musicPause();
+  Object.assign(music, { id: null, buf: null, off: 0 });
 }
 
 // a setting changed: the volume of what is already sounding follows
@@ -202,10 +224,11 @@ export function haptic(pattern) {
 // ---- background music ----
 // MP3 files in public/music/ (their licences in the game's CREDITS.md). A track is fetched whole, decoded and played
 // by an AudioBufferSourceNode: with no <audio> element, phones show no "now playing" card on the lock screen and the
-// silent switch is obeyed. Only one track is kept decoded; when it ends, another one starts. Fetched files stay in
+// silent switch is obeyed. Only one track is kept decoded; when it ends, another one of the list starts (the same
+// one again if the list has only it; setTracks gives a new list). Fetched files stay in
 // the service worker's music cache, so they keep playing offline.
 const MUSIC_K = 3, MUSIC_SR = 32000, MUSIC_FADE = 0.1;
-const music = { list: [], buf: null, id: null, src: null, gain: null, ctx: null, t0: 0, off: 0, loading: 0, bad: new Set(), miss: new Set(), retryAt: 0 };
+const music = { list: [], want: null, seq: 0, buf: null, id: null, src: null, gain: null, ctx: null, t0: 0, off: 0, loading: 0, bad: new Set(), miss: new Set(), retryAt: 0 };
 const musicVol = () => Math.min(1, gainOf() * cfg.music * cfg.music * MUSIC_K);   // never past full scale: it bypasses the compressor
 const musicOn = () => music.list.length > 0 && musicVol() > 0;
 let muffle = null, muffled = false;
@@ -284,7 +307,9 @@ function decodeMusic(ab) {   // at 32 kHz when the browser can: two thirds of th
   return first.catch(viaCtx);
 }
 function musicLoad(id) {
-  const n = ++music.loading;
+  // (loading: the number of the load on its way, 0 for none; seq never goes back, so a dropped load never matches)
+  const n = ++music.seq;
+  music.loading = n; music.want = id;
   const fail = (set) => {
     if (n !== music.loading) return;
     music.loading = 0; set.add(id);
