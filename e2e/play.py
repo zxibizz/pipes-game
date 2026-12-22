@@ -161,7 +161,7 @@ def main():
             ctx.close()
 
         if 'sound' in PARTS:
-            # 0.3.0 played its recordings past the volume slider: measure what comes out
+            # 0.3.0 played past the volume slider: measure what comes out
             loud = {}
             for vol in (0.6, 0.3):
                 ctx = b.new_context(viewport={'width': 390, 'height': 844})
@@ -176,7 +176,7 @@ def main():
                 loud[vol] = page.evaluate("""async () => {
                   const { sfx } = await import('./sounds.js'), { audioTap } = await import('./kit/audio.js');
                   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-                  sfx.arrive(); await wait(1500);   // the first sound loads the recordings
+                  sfx.arrive(); await wait(800);   // the first sound opens the audio
                   const { actx, fxOut } = audioTap(), an = actx.createAnalyser(), a = new Float32Array(2048), res = {};
                   an.fftSize = 2048; fxOut.connect(an);
                   for (const [k, f] of [['join', () => sfx.join(9)], ['arrive', () => sfx.arrive()], ['win', () => sfx.win()], ['tap', () => sfx.preview()]]) {
@@ -190,7 +190,7 @@ def main():
             for k in ('join', 'arrive', 'win'):
                 hi, lo = loud[0.6][k], loud[0.3][k]
                 c.ok(0 < lo < hi * 0.45, f'sound "{k}": half the slider is much quieter ({hi:.4f} -> {lo:.4f})')
-            c.ok(loud[0.6]['arrive'] < loud[0.6]['tap'] * 1.2, 'the water is no louder than a note')
+            c.ok(loud[0.6]['arrive'] < loud[0.6]['tap'] * 1.2, 'the note at the far head is no louder than the others')
 
         if 'chapters' in PARTS:
             # every chapter with the finger; the turned board too

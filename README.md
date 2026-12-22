@@ -71,8 +71,8 @@ So these are made beforehand on a computer and kept in the game (`public/packs.j
 - `public/pack.js`, `public/packs.js` — the levels of medium and hard.
 - `public/gen.js` — the generator, the solver, the chapters and the day. No DOM.
 - `public/view.js` — drawing on the canvas: colours, signs, the water, the heads waking up, the win.
-- `public/client.js` — screens, the finger, saving; `public/sounds.js` — the water's recordings
-  (`public/sfx/`) and the kit's notes.
+- `public/client.js` — screens, the finger, saving; `public/sounds.js` — the sounds, all
+  made of the kit's notes: no recordings, no noise.
 - `public/lang/*.js` — the game's words in 13 languages; `public/kit/` — the shell from
   [game-kit](https://github.com/zxibizz/game-kit) (screen, sound, updates, languages, settings). **Not edited here.**
 - `server/` — Node 22 without dependencies: static files and `/healthz`.
