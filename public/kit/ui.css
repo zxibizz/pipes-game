@@ -16,7 +16,9 @@ canvas { display: block; position: fixed; top: 0; left: 0; touch-action: none; }
    inside it — iOS clips fixed elements at the edge of its shorter window */
 :root.tall, :root.tall body { height: var(--app-h); }
 :root.tall body { position: relative; }
-:root.tall canvas, :root.tall .screen, :root.tall .hud, :root.tall .ver { position: absolute; }
+:root.tall .screen, :root.tall .hud, :root.tall .ver { position: absolute; }
+/* no stronger than the plain rule above, so that a game's small pictures keep their own `position` */
+:where(:root.tall) canvas { position: absolute; }
 button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
 svg { width: 1em; height: 1em; fill: currentColor; display: block; }
 [hidden] { display: none !important; }

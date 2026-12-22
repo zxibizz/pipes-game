@@ -18,6 +18,7 @@
 // same level on every device. Any change here changes the levels: bump GEN_VERSION (saved games of another version
 // start their level afresh), and the fingerprints in test/gen.test.js will say so.
 import { makeTopo } from './topo.js';
+import { packLevel, packDay } from './pack.js';
 
 export const GEN_VERSION = 2;
 
@@ -37,7 +38,7 @@ export function hashSeed(str) {   // FNV-1a
 }
 
 // One random change of a layout (a new array; the old one is left alone), or null when the move does not apply.
-function mutate(paths, nb, rnd, kmin, kmax, maxLen) {
+export function mutate(paths, nb, rnd, kmin, kmax, maxLen) {
   const P = paths.map((p) => p.slice());
   const owner = new Map();
   P.forEach((p, i) => p.forEach((c) => owner.set(c, i)));
@@ -99,7 +100,7 @@ function scatter(topo, rnd, maxLen) {
   return [...new Set(topo.order.map((c) => of.get(c)))];
 }
 
-function layout(topo, kmin, kmax, rnd) {
+export function layout(topo, kmin, kmax, rnd) {
   const n = topo.count, nb = topo.nb, maxLen = Math.max(8, Math.ceil((n / kmin) * 1.8));
   let paths = scatter(topo, rnd, maxLen);
   const off = (p) => Math.max(0, p.length - kmax) + Math.max(0, kmin - p.length);
@@ -176,7 +177,7 @@ const SHAPES = [
   (x, y, w, h) => !(Math.abs(x - (w - 1) / 2) < 1 && y < 2) && Math.min(x, w - 1 - x) >= y - (h - 3),     // a heart
   (x, y, w, h) => !(Math.abs(x - (w - 1) / 2) < 1 && Math.abs(Math.abs(y - (h - 1) / 2) - h / 4) < 0.8),  // two windows
 ];
-function connected(topo) {
+export function connected(topo) {
   const seen = new Uint8Array(topo.size), stack = [topo.order[0]];
   seen[stack[0]] = 1;
   let k = 0;
@@ -320,6 +321,8 @@ export function makeDaily(key) {
 }
 export function makeById(id) {
   if (id[0] === 'D') return makeDaily(id.slice(1));
+  if (id[0] === 'P') return packDay(id.slice(1));
   const [name, n] = id.slice(1).split('-');
+  if (name === 'medium' || name === 'hard') return packLevel(name, Number(n));
   return makeLevel(CHAPTERS.findIndex((c) => c.id === name), Number(n));
 }

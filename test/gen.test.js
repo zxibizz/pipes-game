@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { generate, countSolutions, makeLevel, makeDaily, makeById, CHAPTERS, chapterLength, dailySpec, levelSpec, roundTrips, rng, GEN_VERSION, MAX_COLORS } from '../public/gen.js';
 import { makeTopo } from '../public/topo.js';
+import { PACKS } from '../public/packs.js';
+import { decode, encode, packLevel, packLength, packDay, rulesOf } from '../public/pack.js';
+import { grade } from '../tools/logic.mjs';
 
 const print = (l) => crypto.createHash('sha256').update(JSON.stringify([l.w, l.h, l.holes, l.walls, l.bridges, l.wrapRows, l.wrapCols, l.ends, l.solution])).digest('hex').slice(0, 12);
 
@@ -43,6 +46,28 @@ CHAPTERS.forEach((c, ch) => test(`levels: chapter ${c.id} — every level is val
 }));
 test('levels: two weeks of puzzles of the day', () => {
   for (let d = 1; d <= 14; d++) { const key = `2026-12-${String(d).padStart(2, '0')}`; checkLevel(makeDaily(key), dailySpec(key).rules, key); }
+});
+
+// The medium and hard levels. They promise not to be dull: thinking is needed on every one, and few pipes are plain to see.
+for (const [mode, least, direct] of [['medium', 40, 0.5], ['hard', 180, 0.45], ['day', 40, 0.5]]) test(`packs: ${mode} — every board is valid, has one solution and makes one think`, () => {
+  assert.ok(PACKS[mode].length >= 30);
+  assert.equal(new Set(PACKS[mode]).size, PACKS[mode].length, 'no board twice');
+  PACKS[mode].forEach((text, i) => {
+    const l = decode(text), topo = makeTopo(l), seen = new Set(l.solution.flat()), name = `${mode} ${i + 1}`;
+    assert.equal(encode(l), text);
+    assert.equal(l.solution.flat().length, topo.count); assert.equal(seen.size, topo.count, `${name}: full`);
+    l.solution.forEach((p) => { assert.ok(p.length >= 3); for (let k = 1; k < p.length; k++) assert.ok(topo.nb[p[k - 1]].includes(p[k])); assert.ok(!topo.nb[p[0]].includes(p[p.length - 1])); });
+    const r = countSolutions(topo, l.ends, 2, 1e7);
+    assert.ok(!r.out && r.found === 1, `${name}: exactly one solution`);
+    const g = grade(l);
+    assert.ok(g.work >= least && g.direct <= direct * g.k + 0.5 && g.short <= 2, `${name}: ${JSON.stringify(g)}`);
+  });
+});
+test('packs: every rule is there from the first levels, and the day has its board on every date', () => {
+  for (const mode of ['medium', 'hard']) assert.deepEqual([...new Set([1, 2, 3, 4, 5].flatMap((n) => rulesOf(packLevel(mode, n))))].sort(), ['bridge', 'shape', 'wall', 'wrap'], mode);
+  assert.ok(packLength('hard') >= 30);
+  assert.notDeepEqual(packDay('2026-12-22').ends, packDay('2026-12-23').ends);
+  assert.deepEqual(makeById('Lhard-3'), packLevel('hard', 3));
 });
 
 // all solutions by plain search, for small boards: every pipe in turn, every simple path between its valves

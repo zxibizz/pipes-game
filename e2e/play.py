@@ -15,8 +15,8 @@ import os
 import pathlib
 import sys
 
-# parts to run (all by default): PARTS=game,chapters,screens,sound — so that they can go side by side
-PARTS = os.environ.get('PARTS', 'game,chapters,screens,sound').split(',')
+# parts to run (all by default): PARTS=game,chapters,modes,screens,sound — so that they can go side by side
+PARTS = os.environ.get('PARTS', 'game,chapters,modes,screens,sound').split(',')
 KIT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parents[2] / 'game-kit')
 sys.path.insert(0, str(KIT / 'e2e'))
 from common import Check, serve, shots, watch_errors  # noqa: E402
@@ -58,6 +58,10 @@ def finger(page, path):
         page.mouse.up()
 
 
+def easy(page):
+    page.click('#modes [data-mode=easy]')
+
+
 def main():
     c = Check('pipes: play')
     with sync_playwright() as p, serve(GAME) as base:
@@ -68,6 +72,7 @@ def main():
             errors = watch_errors(page)
             page.goto(base + '/')
             page.wait_for_selector('#home:not([hidden])')
+            easy(page)
             page.click('#btnPlay')
             page.wait_for_function('__pipes.mode === "play"')
             sol = page.evaluate('__pipes.game.level.solution')
@@ -163,6 +168,7 @@ def main():
                 page = ctx.new_page()
                 page.goto(base + '/')
                 page.wait_for_selector('#home:not([hidden])')
+                easy(page)
                 page.click('#btnPlay')
                 page.wait_for_function('__pipes.mode === "play"')
                 page.evaluate("""(v) => { const i = document.querySelector('input[data-key="vol"]'); i.value = String(v * 100);
@@ -217,24 +223,90 @@ def main():
             page.wait_for_selector('#home:not([hidden])')
             got = page.evaluate('[__pipes.progress.done[0], __pipes.progress.solved, __pipes.progress.ch, Object.keys(__pipes.progress.days).length]')
             c.ok(got == [15, 37, 1, 1], f'the progress of 0.2 is taken over {got}')
+            easy(page)
             page.locator('#chapters button').nth(3).click()
             page.wait_for_timeout(900)
             page.screenshot(path=str(OUT / 'home-chapters-360.png'))
-            inside = page.evaluate("[...document.querySelectorAll('#chapters button, #btnDaily, #btnPlay')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })")
+            inside = page.evaluate("[...document.querySelectorAll('#chapters button, #modes button, #btnDaily, #btnPlay')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })")
             c.ok(inside, 'the home screen fits 360x640')
             page.click('#btnPlay')
             page.wait_for_function('__pipes.mode === "play" && __pipes.game.ch === 3')
             c.ok(True, 'a chapter chosen on the home screen opens')
             ctx.close()
 
+        if 'modes' in PARTS:
+            # medium is where a new player starts; medium and hard: every rule from the first levels, any level by the arrows
+            ctx = b.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2)
+            page = ctx.new_page()
+            errors = watch_errors(page)
+            page.goto(base + '/')
+            page.wait_for_selector('#home:not([hidden])')
+            c.ok(page.get_attribute('#modes [data-mode=medium]', 'aria-pressed') == 'true' and page.is_visible('#levels') and not page.is_visible('#chapters'), 'a new player starts on medium')
+            page.wait_for_timeout(1200)
+            c.ok(page.evaluate('__pipes.view.level.id') == 'Lmedium-1', 'the home screen shows the level itself')
+            page.screenshot(path=str(OUT / 'home-medium.png'))
+            for m, ch in (('medium', 6), ('hard', 7)):
+                page.click(f'#modes [data-mode={m}]')
+                page.click('#btnFwd')
+                page.click('#btnPlay')
+                page.wait_for_function(f'__pipes.mode === "play" && __pipes.game.id === "L{m}-2"')
+                sol = page.evaluate('__pipes.game.level.solution')
+                finger(page, sol[0])
+                page.click('#btnHome')
+                page.wait_for_timeout(900)
+                page.screenshot(path=str(OUT / f'home-{m}-drawn.png'))
+                page.click('#btnFwd')     # away to another level and back: the drawn pipe is still there
+                page.click('#btnPrev')
+                page.click('#btnPlay')
+                page.wait_for_function(f'__pipes.mode === "play" && __pipes.game.id === "L{m}-2"')
+                c.ok(page.evaluate('__pipes.game.board.connected()') == 1, f'{m}: every level keeps its own drawing')
+                for path in sol[1:]:
+                    finger(page, path)
+                c.ok(page.evaluate('__pipes.game.board.solved()'), f'{m} 2: solved with the finger')
+                page.wait_for_selector('#win:not([hidden])', timeout=8000)
+                page.click('#btnNext')
+                page.wait_for_function(f'__pipes.mode === "play" && __pipes.game.id === "L{m}-3"')
+                page.screenshot(path=str(OUT / f'play-{m}.png'))
+                page.click('#btnHome')
+                c.ok(page.evaluate(f'JSON.stringify(__pipes.progress.ok.{m})') == '[2]' and page.inner_text('#levelsN').startswith('1 /'), f'{m}: the level is counted ({page.inner_text("#levelsN")})')
+            page.reload()
+            page.wait_for_selector('#home:not([hidden])')
+            c.ok(page.evaluate('__pipes.progress.mode') == 'hard' and page.inner_text('#homeLevel').strip().endswith('3'), 'the mode and the level are remembered')
+            page.click('#btnDaily')
+            page.wait_for_function('__pipes.mode === "play" && __pipes.game.id[0] === "P"')
+            page.evaluate('__pipes.solveAllBut(1)')
+            finger(page, page.evaluate('__pipes.game.level.solution.at(-1)'))
+            page.wait_for_selector('#win:not([hidden])', timeout=8000)
+            page.click('#btnWinHome')
+            c.ok(page.is_visible('#dailyOk'), 'the puzzle of the day of the harder modes is marked solved')
+            easy(page)
+            c.ok(not page.is_visible('#dailyOk') and page.is_visible('#chapters'), 'and easy has its own')
+            # half drawn on easy, it is still there after the other puzzle of the same day was opened
+            page.click('#btnDaily')
+            page.wait_for_function('__pipes.mode === "play" && __pipes.game.id[0] === "D"')
+            finger(page, page.evaluate('__pipes.game.level.solution[0]'))
+            drawn = page.evaluate('JSON.stringify(__pipes.game.board.paths)')
+            page.click('#btnHome')
+            page.click('#modes [data-mode=medium]')
+            page.evaluate('localStorage.removeItem("pipes.day.pack")')   # solved above: once more from the start
+            page.click('#btnDaily')
+            page.wait_for_function('__pipes.mode === "play" && __pipes.game.id[0] === "P"')
+            page.click('#btnHome')
+            easy(page)
+            page.click('#btnDaily')
+            page.wait_for_function('__pipes.mode === "play" && __pipes.game.id[0] === "D"')
+            c.ok(page.evaluate('__pipes.game.board.connected()') == 1 and page.evaluate('JSON.stringify(__pipes.game.board.paths)') == drawn, 'the two puzzles of the day keep their own drawings')
+            c.ok(not errors, 'no errors' + (f': {errors[:3]}' if errors else ''))
+            ctx.close()
+
         if 'screens' in PARTS:
             # the board on screens of every shape: on the screen, clear of the bars, cells of at least 34 px
-            for w, h, n in [(375, 667, 6), (390, 844, 6), (844, 390, 6), (568, 320, 6), (820, 1180, 6), (1180, 820, 6), (375, 667, 1)]:
+            for w, h, n in [(375, 667, 6), (390, 844, 6), (844, 390, 6), (568, 320, 6), (820, 1180, 6), (1180, 820, 6), (375, 667, 1), (390, 844, 'hard'), (844, 390, 'hard'), (360, 640, 'hard')]:
                 ctx = b.new_context(viewport={'width': w, 'height': h})
                 page = ctx.new_page()
                 page.goto(base + '/')
                 page.wait_for_selector('#home:not([hidden])')
-                page.evaluate(f'__pipes.start("path", {5 if n == 6 else 0}, {n})')
+                page.evaluate(f'__pipes.start("path", {5 if n == 6 else 0}, {n})' if n != 'hard' else '(async () => { const { PACKS } = await import("./packs.js"); const area = PACKS.hard.map((s) => { const [w, h] = s.split("|")[0].split(","); return w * h; }); __pipes.start("path", 7, area.indexOf(Math.max(...area)) + 1); })()')
                 page.wait_for_function('__pipes.mode === "play"')
                 page.evaluate('__pipes.solveAllBut(2)')
                 page.wait_for_timeout(1300)

@@ -1,5 +1,5 @@
 {
-  "kit": "0.3.0",
+  "kit": "0.3.1",
   "files": {
     "public/kit/audio.js": "356bb2f22f65486fca19e21c1f86402de9720a13b6d49d651a98bace73fc9fd9",
     "public/kit/i18n.js": "33fa4633c9fa72eb01180e7fdb91fb5a13ae1310d229be5774830a1687901151",
@@ -21,7 +21,7 @@
     "public/kit/shell.js": "fcdc2e6bf88fd5d1e284987de7612fe475d8eec43949a4d7cc107d9308ae7f4d",
     "public/kit/store.js": "1263540228d83cbc100c1c1ced9d62a8a88711e02e9abd6a34b529d17d696a6d",
     "public/kit/sw-core.js": "5579ed07598e554c94d0c12b5449d20d161882b9936c2553e4de16e7b6acd157",
-    "public/kit/ui.css": "e4868a522b1d9b6752c78dff01910466dae0236195a9b235c6c3102e69613fbe",
+    "public/kit/ui.css": "f0997ed5264c68b295f4361c037bbf3ce78cc487c829f9108d5ca0e509f76106",
     "public/kit/ui.js": "8e4ab10f8bcac6775c0b9b6c052a5373cdad2670350ab2451beae04322f85d7e",
     "public/kit/update.js": "bde4c22d1b81a3c68b7365713f7e043d430cff3725ab2e7504e72359e502dfef",
     ".dockerignore": "fe29c7c8d51435af867aadaae368f3b78ad086b262471d3c0900fa4ff60ab599",
